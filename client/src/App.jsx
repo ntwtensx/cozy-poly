@@ -6,6 +6,7 @@ import GameBoard from './components/board/GameBoard';
 import AtmosphereCanvas from './components/vfx/AtmosphereCanvas';
 import PlayerHud from './components/hud/PlayerHud';
 import AuthModal from './components/modals/AuthModal';
+import EventModal from './components/modals/EventModal';
 
 const STORAGE_KEY = 'cozy_poly_player_id';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,6 +32,7 @@ export default function App() {
   const [hopTicks, setHopTicks] = useState({});
   const [bonkingMap, setBonkingMap] = useState({});
   const [banner, setBanner] = useState(null);
+  const [activeEventCard, setActiveEventCard] = useState(null);
 
   const [cameraMode, setCameraMode] = useState('iso');
   const [particlesEnabled, setParticlesEnabled] = useState(true);
@@ -48,7 +50,7 @@ export default function App() {
   const showBanner = useCallback((headline, detail, tone = 'normal') => {
     if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
     setBanner({ headline, detail, tone });
-    bannerTimerRef.current = setTimeout(() => setBanner(null), 4600);
+    bannerTimerRef.current = setTimeout(() => setBanner(null), 5000);
   }, []);
 
   const mergePlayers = useCallback((incomingList) => {
@@ -64,8 +66,17 @@ export default function App() {
     }
   }, []);
 
+  const mergeTiles = useCallback((incomingTiles) => {
+    if (!incomingTiles?.length) return;
+    setTilesState((prev) => {
+      const map = new Map(prev.map((t) => [t.tileIndex, t]));
+      incomingTiles.forEach((t) => map.set(t.tileIndex, t));
+      return Array.from(map.values()).sort((a, b) => a.tileIndex - b.tileIndex);
+    });
+  }, []);
+
   const animateRollPayload = useCallback(async (payload) => {
-    const { rollEvent, affectedPlayers, world: nextWorld, log } = payload;
+    const { rollEvent, affectedPlayers, affectedTiles, world: nextWorld, log } = payload;
     const actorId = rollEvent.actorId;
     const isMyRoll = currentPlayerRef.current?._id === actorId;
 
@@ -77,20 +88,19 @@ export default function App() {
       const stepTile = rollEvent.path[i];
       setVisualPositions((prev) => ({ ...prev, [actorId]: stepTile }));
       setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
-      await wait(195);
+      await wait(185);
     }
 
-    // 2. กรณีชนแล้วดีดกลับ (Bonk)
+    // 2. จัดการชนดีดกลับ / วาร์ป / อีเวนต์
     if (rollEvent.collided) {
       setBonkingMap((prev) => ({ ...prev, [actorId]: true }));
       showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
       await wait(480);
       setVisualPositions((prev) => ({ ...prev, [actorId]: rollEvent.fromPos }));
       setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
-      await wait(450);
+      await wait(420);
       setBonkingMap((prev) => ({ ...prev, [actorId]: false }));
     } else if (rollEvent.warped) {
-      // 3. กรณีวาร์ปมุม 2 <-> มุม 4 (พร้อมสลับคนถ้าปลายทางมีคนยืน)
       showBanner(rollEvent.headline, rollEvent.detail, 'warp');
       await wait(320);
       setVisualPositions((prev) => {
@@ -107,11 +117,17 @@ export default function App() {
     }
 
     if (nextWorld) setWorld(nextWorld);
+    if (affectedTiles?.length) mergeTiles(affectedTiles);
     if (affectedPlayers?.length) mergePlayers(affectedPlayers);
-    if (log) setLogs((prev) => [log, ...prev].slice(0, 30));
+    if (log) setLogs((prev) => [log, ...prev].slice(0, 35));
+
+    // แสดงการ์ดอีเวนต์/คำพิพากษาศาลแบบเต็มสำหรับผู้ที่กดทอยรอบนี้
+    if (isMyRoll && rollEvent.eventCard) {
+      setActiveEventCard(rollEvent.eventCard);
+    }
 
     if (isMyRoll) setIsRolling(false);
-  }, [mergePlayers, showBanner]);
+  }, [mergePlayers, mergeTiles, showBanner]);
 
   const refreshMe = useCallback(async (playerId) => {
     const id = playerId || currentPlayerRef.current?._id;
@@ -170,7 +186,7 @@ export default function App() {
         setVisualPositions((prev) => ({ ...prev, [player._id]: player.position || 0 }));
         mergePlayers([player]);
       }
-      if (log) setLogs((prev) => [log, ...prev].slice(0, 30));
+      if (log) setLogs((prev) => [log, ...prev].slice(0, 35));
     });
     socket.on('game:rolled', (payload) => {
       animateRollPayload(payload);
@@ -204,6 +220,7 @@ export default function App() {
 
   const handleRoll = async () => {
     if (!currentPlayer || isRolling) return;
+    setActiveEventCard(null);
     setIsRolling(true);
     try {
       const res = await fetch('/api/game/roll', {
@@ -240,6 +257,21 @@ export default function App() {
       y: Number((-ny * 2.2).toFixed(2))
     });
   };
+
+  const selectedState = selectedTile ? tileStateMap[selectedTile.index] : null;
+  const selectedTollText = useMemo(() => {
+    if (!selectedTile) return null;
+    const tier = Math.max(1, selectedState?.tier || 1);
+    if (selectedTile.type === 'landmark') {
+      const pct = tier * (rules?.landmarkTollPercentPerTier || 15);
+      return `${pct}% ของเงินสด (โอกาสฟ้องศาล 50%)`;
+    }
+    if (selectedTile.type === 'house') {
+      const rent = Math.round((selectedTile.baseValue || 1500) * (rules?.houseRentRatePerTier || 0.24) * tier);
+      return `~${rent.toLocaleString()} ฿ (ครบ 3 หลัง x1.5)`;
+    }
+    return null;
+  }, [selectedTile, selectedState, rules]);
 
   return (
     <div
@@ -376,6 +408,16 @@ export default function App() {
         />
       )}
 
+      {/* ป๊อปอัพการ์ดโชคชะตา / คำพิพากษาศาล / แลนด์มาร์ก / บ้าน */}
+      <AnimatePresence>
+        {activeEventCard && (
+          <EventModal
+            card={activeEventCard}
+            onClose={() => setActiveEventCard(null)}
+          />
+        )}
+      </AnimatePresence>
+
       {/* หน้าต่างดูข้อมูลช่องเมื่อกดคลิก */}
       {selectedTile && (
         <div
@@ -414,17 +456,24 @@ export default function App() {
             <div className="mt-4 pt-3 border-t border-[#EFE7DB] grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-[#F7F1E8]">
                 <div className="text-[10px] text-[#8C7A6B]">ผู้ถือครอง</div>
-                <div className="font-semibold text-[#3B312B] mt-0.5">
-                  {tileStateMap[selectedTile.index]?.ownerName || 'ยังไม่มีเจ้าของ'}
+                <div className="font-semibold text-[#3B312B] mt-0.5 flex items-center gap-1">
+                  {selectedState?.ownerEmoji && <span>{selectedState.ownerEmoji}</span>}
+                  <span>{selectedState?.ownerName || 'ยังไม่มีเจ้าของ'}</span>
                 </div>
               </div>
               <div className="p-2.5 rounded-xl bg-[#F7F1E8]">
                 <div className="text-[10px] text-[#8C7A6B]">ระดับปัจจุบัน</div>
                 <div className="font-semibold text-[#3B312B] mt-0.5">
-                  ขั้น {tileStateMap[selectedTile.index]?.tier || 0}
+                  ขั้น {selectedState?.tier || 0}
                   {selectedTile.maxTier ? ` / ${selectedTile.maxTier}` : ''}
                 </div>
               </div>
+              {selectedTollText && (
+                <div className="col-span-2 p-2.5 rounded-xl bg-[#F7F1E8]">
+                  <div className="text-[10px] text-[#8C7A6B]">เรตค่าผ่านทาง / ค่าเช่า</div>
+                  <div className="font-semibold text-[#3B312B] mt-0.5">{selectedTollText}</div>
+                </div>
+              )}
             </div>
           </div>
         </div>

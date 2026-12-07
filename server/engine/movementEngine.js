@@ -5,8 +5,9 @@ const ActivityLog = require('../models/ActivityLog');
 const gameRules = require('../config/gameRules');
 const { TILES } = require('../config/boardConfig');
 const { syncPlayerEnergy } = require('./energySystem');
+const { resolvePropertyTile } = require('./tileResolver');
+const { resolveFateTile } = require('./fateResolver');
 
-// คิวล็อกฝั่ง Server กันผู้เล่น 2 คนทอยลงช่องเดียวกันในเสี้ยววินาทีเดียวกัน
 let actionQueue = Promise.resolve();
 
 function enqueueAction(task) {
@@ -29,7 +30,7 @@ async function executeRoll(playerId, io) {
       throw err;
     }
 
-    // 1. คำนวณพลังงานเต๋าล่าสุด
+    // 1. ซิงค์พลังงานลูกเต๋า
     const { nextRegenAt: beforeRegen } = syncPlayerEnergy(player, now);
     if (player.rollEnergy < 1) {
       const err = new Error('พลังงานลูกเต๋าหมดแล้ว รอรีเจนสักครู่นะ');
@@ -44,7 +45,7 @@ async function executeRoll(playerId, io) {
       player.lastEnergyUpdate = now;
     }
 
-    // 2. ทอยลูกเต๋า 2 ลูก
+    // 2. ทอยลูกเต๋า 2d6
     const d1 = rollDie();
     const d2 = rollDie();
     const steps = d1 + d2;
@@ -64,7 +65,6 @@ async function executeRoll(playerId, io) {
     const passedStart = rawTarget >= 40;
     const targetPos = rawTarget % 40;
 
-    // สร้างเส้นทางเดินทีละช่องสำหรับอนิเมชั่นฝั่ง React
     const path = [];
     for (let s = 1; s <= steps; s += 1) {
       path.push((fromPos + s) % 40);
@@ -88,22 +88,32 @@ async function executeRoll(playerId, io) {
     let logType = 'roll';
     let headline = `${player.username} ทอยได้ ${d1} + ${d2} (${steps} ช่อง)`;
     let detail = `เดินมาถึงช่อง #${targetPos} ${targetTileMeta.name}`;
+    let eventCard = null;
 
-    // 3. ตรวจสอบการชน (Collision Check) เฉพาะช่อง 1-39 (ช่อง 0 เป็น Safe Hub ยืนซ้อนได้)
-    if (targetPos !== 0) {
-      const targetTileState = await TileState.findOne({ tileIndex: targetPos });
-      if (targetTileState && targetTileState.occupantId && String(targetTileState.occupantId) !== String(player._id)) {
-        // ตรวจสอบว่าผู้เล่นที่ยืนขวางอยู่ตำแหน่งนั้นจริง (กันล็อกค้าง)
-        const blocker = await Player.findById(targetTileState.occupantId);
-        if (blocker && blocker.position === targetPos) {
-          collided = true;
-          blockerName = blocker.username;
-        } else {
-          // เคลียร์ล็อกค้างอัตโนมัติ
-          targetTileState.occupantId = null;
-          targetTileState.occupantName = null;
-          await targetTileState.save();
-        }
+    const extraPlayers = [];
+    const affectedTileMap = new Map();
+    const trackTile = (doc) => {
+      if (!doc) return;
+      const obj = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+      affectedTileMap.set(obj.tileIndex, obj);
+    };
+
+    // 3. ตรวจสอบการชน (Collision Check) เฉพาะช่อง 1-39
+    let targetTileDoc = await TileState.findOne({ tileIndex: targetPos });
+    if (!targetTileDoc) {
+      targetTileDoc = await TileState.create({ tileIndex: targetPos });
+    }
+
+    if (targetPos !== 0 && targetTileDoc.occupantId && String(targetTileDoc.occupantId) !== String(player._id)) {
+      const blocker = await Player.findById(targetTileDoc.occupantId);
+      if (blocker && blocker.position === targetPos) {
+        collided = true;
+        blockerName = blocker.username;
+      } else {
+        targetTileDoc.occupantId = null;
+        targetTileDoc.occupantName = null;
+        await targetTileDoc.save();
+        trackTile(targetTileDoc);
       }
     }
 
@@ -122,20 +132,22 @@ async function executeRoll(playerId, io) {
         detail = `ครบ ${gameRules.bonksForFreeRoll} แต้มหัวโขก! รับลูกเต๋าปลอบใจฟรี +1 ลูก`;
       }
     } else {
-      // ไม่ชน -> ย้ายตำแหน่งและอัปเดตสิทธิ์ยึดช่อง
+      // ไม่ชน -> ปล่อยช่องเดิมและเข้ายึดจุดยืนช่องใหม่
       if (fromPos !== 0) {
-        await TileState.updateOne(
+        const oldTile = await TileState.findOneAndUpdate(
           { tileIndex: fromPos, occupantId: player._id },
-          { $set: { occupantId: null, occupantName: null } }
+          { $set: { occupantId: null, occupantName: null } },
+          { new: true }
         );
+        trackTile(oldTile);
       }
 
       player.position = targetPos;
       if (targetPos !== 0) {
-        await TileState.updateOne(
-          { tileIndex: targetPos },
-          { $set: { occupantId: player._id, occupantName: player.username } }
-        );
+        targetTileDoc.occupantId = player._id;
+        targetTileDoc.occupantName = player.username;
+        await targetTileDoc.save();
+        trackTile(targetTileDoc);
       }
 
       // เช็กผ่านจุดเริ่มต้น + สะสมรอบ World Flip
@@ -153,29 +165,56 @@ async function executeRoll(playerId, io) {
         }
       }
 
-      // 4. เช็กอีเวนต์มุมกระดานทั้ง 4
+      // 4. ประมวลผลตามประเภทของช่องที่ตก
       if (targetPos === 10 && !world.isFlipped) {
-        // เกาะชายหาดสวรรค์
         player.money += gameRules.islandBonusMoney;
         player.rollEnergy += gameRules.islandBonusEnergy;
         moneyDelta += gameRules.islandBonusMoney;
         energyDelta += gameRules.islandBonusEnergy;
         logType = 'bonus';
         detail = `พักร้อนเกาะชายหาดสวรรค์! รับ +${gameRules.islandBonusMoney.toLocaleString()} ฿ และเต๋า +${gameRules.islandBonusEnergy}`;
+        eventCard = {
+          kind: 'corner_bonus',
+          badge: 'มุม 2 • เกาะชายหาดสวรรค์',
+          title: 'พักร้อนรับลมทะเล!',
+          subtitle: 'โบนัสประจำเกาะ',
+          description: `ผ่อนคลายริมหาด รับเงินพักร้อน +${gameRules.islandBonusMoney.toLocaleString()} ฿ และพลังงานเต๋าเพิ่ม +${gameRules.islandBonusEnergy} ลูก`,
+          accent: '#2A9D8F',
+          soft: '#D8F5F0',
+          pills: [`+${gameRules.islandBonusMoney.toLocaleString()} ฿`, `เต๋า +${gameRules.islandBonusEnergy}`]
+        };
       } else if (targetPos === 30 && world.isFlipped) {
-        // ป่าแห่งความร่มเย็น
         logType = 'bonus';
         if (player.money < 0) {
           const relief = Math.ceil(Math.abs(player.money) * (gameRules.forestDebtReliefPercent / 100));
           player.money += relief;
           moneyDelta += relief;
           detail = `ป่าแห่งความร่มเย็นเยียวยาหนี้ ลดหนี้ลง ${relief.toLocaleString()} ฿!`;
+          eventCard = {
+            kind: 'corner_bonus',
+            badge: 'มุม 4 • ป่าแห่งความร่มเย็น',
+            title: 'ป่าเยียวยาภาระหนี้!',
+            subtitle: `ลดหนี้ลง ${gameRules.forestDebtReliefPercent}%`,
+            description: `ความสงบของป่าช่วยคลี่คลายหนี้สินให้คุณ ลดยอดหนี้ลงทันที ${relief.toLocaleString()} ฿`,
+            accent: '#3E8E63',
+            soft: '#DCF5E6',
+            pills: [`ลดหนี้ +${relief.toLocaleString()} ฿`]
+          };
         } else {
           player.shields += 1;
           detail = 'ป่าแห่งความร่มเย็นมอบโล่กันฟ้องศาล +1 ชิ้น!';
+          eventCard = {
+            kind: 'corner_bonus',
+            badge: 'มุม 4 • ป่าแห่งความร่มเย็น',
+            title: 'ได้รับโล่คุ้มครองแห่งป่า!',
+            subtitle: 'โล่กันฟ้องศาล +1 ชิ้น',
+            description: 'คุณได้รับโล่คุ้มครอง เอาไว้ป้องกันเมื่อมีคนยื่นฟ้องศาลยึดแลนด์มาร์กของคุณ',
+            accent: '#3E8E63',
+            soft: '#DCF5E6',
+            pills: ['โล่กันฟ้องศาล +1']
+          };
         }
       } else if (targetPos === 20) {
-        // มุม 3: เงินฟรีมีท่องเที่ยว
         const pot = world.jackpotPot || 0;
         player.money += pot;
         moneyDelta += pot;
@@ -184,14 +223,22 @@ async function executeRoll(playerId, io) {
         logType = 'bonus';
         headline = `${player.username} กวาดเงินกองกลาง ${pot.toLocaleString()} ฿!`;
         detail = 'รับเงินกองกลางมุม 3 พร้อมตั๋วเที่ยวฟรี +1 ใบ';
+        eventCard = {
+          kind: 'corner_jackpot',
+          badge: 'มุม 3 • เงินฟรีมีท่องเที่ยว',
+          title: `กวาดกองกลาง ${pot.toLocaleString()} ฿!`,
+          subtitle: 'พร้อมตั๋วเที่ยวฟรี +1 ใบ',
+          description: `รับเงินกองกลางสะสมทั้งหมดเข้ากระเป๋าทันที และเทศบาลตั้งกองกลางใหม่ที่ ${gameRules.jackpotBasePot.toLocaleString()} ฿`,
+          accent: '#D49A2A',
+          soft: '#FEF5D6',
+          pills: [`+${pot.toLocaleString()} ฿`, 'ตั๋วเที่ยวฟรี +1']
+        };
       } else if ((targetPos === 10 && world.isFlipped) || (targetPos === 30 && !world.isFlipped)) {
-        // มุมวาร์ป (10 <-> 30)
         warped = true;
         warpTo = targetPos === 10 ? 30 : 10;
         logType = 'warp';
         const warpReason = targetPos === 10 ? 'หลงป่าถูกวาร์ปไปมุม 4!' : 'พลัดเรือไปติดเกาะถูกวาร์ปไปมุม 2!';
 
-        // เช็กว่าปลายทางวาร์ปมีคนยืนอยู่ไหม ถ้ามีให้สลับตำแหน่งกัน!
         const destTile = await TileState.findOne({ tileIndex: warpTo });
         if (destTile && destTile.occupantId && String(destTile.occupantId) !== String(player._id)) {
           const other = await Player.findById(destTile.occupantId);
@@ -199,34 +246,69 @@ async function executeRoll(playerId, io) {
             other.position = targetPos;
             await other.save();
             swappedPlayer = other;
+            extraPlayers.push(other);
 
-            await TileState.updateOne(
-              { tileIndex: targetPos },
-              { $set: { occupantId: other._id, occupantName: other.username } }
-            );
+            targetTileDoc.occupantId = other._id;
+            targetTileDoc.occupantName = other.username;
+            await targetTileDoc.save();
+            trackTile(targetTileDoc);
           } else {
-            await TileState.updateOne(
-              { tileIndex: targetPos },
-              { $set: { occupantId: null, occupantName: null } }
-            );
+            targetTileDoc.occupantId = null;
+            targetTileDoc.occupantName = null;
+            await targetTileDoc.save();
+            trackTile(targetTileDoc);
           }
         } else {
-          await TileState.updateOne(
-            { tileIndex: targetPos },
-            { $set: { occupantId: null, occupantName: null } }
-          );
+          targetTileDoc.occupantId = null;
+          targetTileDoc.occupantName = null;
+          await targetTileDoc.save();
+          trackTile(targetTileDoc);
         }
 
         player.position = warpTo;
-        await TileState.updateOne(
+        const updatedDest = await TileState.findOneAndUpdate(
           { tileIndex: warpTo },
-          { $set: { occupantId: player._id, occupantName: player.username } }
+          { $set: { occupantId: player._id, occupantName: player.username } },
+          { new: true }
         );
+        trackTile(updatedDest);
 
         headline = `${player.username} ${warpReason}`;
         detail = swappedPlayer
           ? `วาร์ปไปชน ${swappedPlayer.username} จึงสลับตำแหน่งกันทันที!`
           : `ถูกส่งตัวไปยังช่อง #${warpTo} ทันที`;
+      } else if (targetTileMeta.type === 'house' || targetTileMeta.type === 'landmark') {
+        // Phase 3: บ้าน 3 ขั้น & แลนด์มาร์ก 5 ขั้น + ศาล 3 แบบ
+        const propRes = await resolvePropertyTile(player, targetTileMeta, targetTileDoc, world);
+        if (propRes) {
+          logType = worldFlipped ? 'world_flip' : propRes.logType;
+          moneyDelta += propRes.moneyDelta || 0;
+          headline = propRes.headline;
+          detail = passedStart
+            ? `ผ่านจุดเริ่มต้น +${gameRules.passStartBonus.toLocaleString()} ฿ • ${propRes.detail}`
+            : propRes.detail;
+          eventCard = propRes.eventCard;
+          if (propRes.affectedPlayers?.length) extraPlayers.push(...propRes.affectedPlayers);
+          if (propRes.affectedTiles?.length) propRes.affectedTiles.forEach(trackTile);
+        }
+      } else if (targetTileMeta.type === 'fate') {
+        // Phase 3: การ์ดโชคชะตา 14 ใบ
+        const fateRes = await resolveFateTile(player, targetTileMeta, world);
+        if (fateRes) {
+          logType = 'fate';
+          moneyDelta += fateRes.moneyDelta || 0;
+          energyDelta += fateRes.energyDelta || 0;
+          if (fateRes.warped) {
+            warped = true;
+            warpTo = fateRes.warpTo;
+            swappedPlayer = fateRes.swappedPlayer;
+          }
+          headline = fateRes.headline;
+          detail = fateRes.detail;
+          eventCard = fateRes.eventCard;
+          if (fateRes.affectedPlayers?.length) extraPlayers.push(...fateRes.affectedPlayers);
+          if (fateRes.affectedTiles?.length) fateRes.affectedTiles.forEach(trackTile);
+        }
       }
     }
 
@@ -236,7 +318,23 @@ async function executeRoll(playerId, io) {
 
     await Promise.all([player.save(), world.save()]);
 
+    // รวมผู้เล่นที่ได้รับผลกระทบทั้งหมดแบบไม่ซ้ำ ID
+    const playerMap = new Map();
     const { nextRegenAt } = syncPlayerEnergy(player, now);
+    playerMap.set(String(player._id), player.toPublic(nextRegenAt));
+
+    extraPlayers.forEach((ep) => {
+      if (!ep) return;
+      const id = String(ep._id);
+      if (!playerMap.has(id)) {
+        const { nextRegenAt: epRegen } = syncPlayerEnergy(ep, now);
+        playerMap.set(id, ep.toPublic(epRegen));
+      }
+    });
+
+    const affectedPlayers = Array.from(playerMap.values());
+    const affectedTiles = Array.from(affectedTileMap.values());
+
     const logDoc = await ActivityLog.create({
       type: logType,
       actorId: player._id,
@@ -245,12 +343,6 @@ async function executeRoll(playerId, io) {
       message: `${headline} — ${detail}`,
       deltaMoney: moneyDelta
     });
-
-    const affectedPlayers = [player.toPublic(nextRegenAt)];
-    if (swappedPlayer) {
-      const { nextRegenAt: otherRegen } = syncPlayerEnergy(swappedPlayer, now);
-      affectedPlayers.push(swappedPlayer.toPublic(otherRegen));
-    }
 
     const rollEvent = {
       actorId: String(player._id),
@@ -277,12 +369,14 @@ async function executeRoll(playerId, io) {
       moneyDelta,
       energyDelta,
       headline,
-      detail
+      detail,
+      eventCard
     };
 
     const payload = {
       rollEvent,
       affectedPlayers,
+      affectedTiles,
       world: world.toObject(),
       log: logDoc.toObject()
     };
