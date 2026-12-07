@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --board-tilt-x: 52deg;
+  --board-rotate-z: 45deg;
+  --board-size: min(50vw, 66vh);
+  --board-size-flat: min(86vw, 78vh);
+}
+
+.board-stage {
+  perspective: 1500px;
+  transform-style: preserve-3d;
+}
+
+.board-ring {
+  width: var(--board-size);
+  height: var(--board-size);
+  display: grid;
+  grid-template-columns: 1.45fr repeat(9, 1fr) 1.45fr;
+  grid-template-rows: 1.45fr repeat(9, 1fr) 1.45fr;
+  gap: 5px;
+  transform-style: preserve-3d;
+  background: transparent;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), width 0.6s ease, height 0.6s ease;
+}
+
+.board-ring.is-iso {
+  transform: rotateX(var(--board-tilt-x)) rotateZ(var(--board-rotate-z));
+}
+
+.board-ring.is-flat {
+  width: var(--board-size-flat);
+  height: var(--board-size-flat);
+  transform: rotateX(0deg) rotateZ(0deg);
+}
+
+/* ยกกระดานขึ้นจากฉากหลังพร้อมสันหนา 3D */
+.tile-3d {
+  transform-style: preserve-3d;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    2px 2px 0 #dcd0be,
+    4px 4px 0 #c9baa4,
+    6px 6px 0 #b7a68e,
+    14px 18px 22px rgba(68, 52, 36, 0.22);
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
+}
+
+.board-ring.is-flat .tile-3d {
+  box-shadow: 0 3px 8px rgba(68, 52, 36, 0.12);
+}
+
+.tile-3d:hover {
+  transform: translateZ(14px) scale(1.04);
+  z-index: 30;
+  box-shadow:
+    3px 3px 0 #dcd0be,
+    6px 6px 0 #c9baa4,
+    20px 26px 32px rgba(68, 52, 36, 0.28);
+}
+
+/* หมุนย้อนให้ไอคอน/ป้ายกลางกระดานตั้งตรงอ่านง่าย */
+.billboard-upright {
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: rotateZ(calc(var(--board-rotate-z) * -1)) rotateX(calc(var(--board-tilt-x) * -1));
+}
+
+.board-ring.is-flat .billboard-upright {
+  transform: rotateZ(0deg) rotateX(0deg);
+}
+
+.flip-card-inner {
+  transform-style: preserve-3d;
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --board-size: min(64vw, 56vh);
+  }
+}
