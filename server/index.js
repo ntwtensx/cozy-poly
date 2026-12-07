@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 
 const seedWorld = require('./utils/seedWorld');
+const createAuthRoutes = require('./routes/authRoutes');
 const createGameRoutes = require('./routes/gameRoutes');
 
 const app = express();
@@ -27,7 +28,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// Keep-alive endpoint สำหรับ Render
 app.get('/health', (req, res) => {
   res.json({
     ok: true,
@@ -37,9 +37,9 @@ app.get('/health', (req, res) => {
   });
 });
 
+app.use('/api/auth', createAuthRoutes(io));
 app.use('/api/game', createGameRoutes(io));
 
-// เสิร์ฟ React build จาก client/dist
 const clientDist = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDist));
 app.get('*', (req, res) => {

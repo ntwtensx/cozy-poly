@@ -1,31 +1,162 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Box, Database, Eye, Sparkles, Square, Wifi, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Box, Eye, Sparkles, Square, X } from 'lucide-react';
 import GameBoard from './components/board/GameBoard';
 import AtmosphereCanvas from './components/vfx/AtmosphereCanvas';
+import PlayerHud from './components/hud/PlayerHud';
+import AuthModal from './components/modals/AuthModal';
+
+const STORAGE_KEY = 'cozy_poly_player_id';
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
   const [board, setBoard] = useState([]);
+  const [rules, setRules] = useState(null);
   const [tilesState, setTilesState] = useState([]);
   const [world, setWorld] = useState({ isFlipped: false, globalLapCount: 0, jackpotPot: 5000 });
+  const [players, setPlayers] = useState([]);
+  const [logs, setLogs] = useState([]);
+
+  const [currentPlayer, setCurrentPlayer] = useState(null);
+  const [showAuth, setShowAuth] = useState(false);
+
   const [dbConnected, setDbConnected] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState(1);
 
-  const [cameraMode, setCameraMode] = useState('iso'); // 'iso' | 'cinematic' | 'flat'
+  const [dice, setDice] = useState([6, 6]);
+  const [isRolling, setIsRolling] = useState(false);
+  const [visualPositions, setVisualPositions] = useState({});
+  const [hopTicks, setHopTicks] = useState({});
+  const [bonkingMap, setBonkingMap] = useState({});
+  const [banner, setBanner] = useState(null);
+
+  const [cameraMode, setCameraMode] = useState('iso');
   const [particlesEnabled, setParticlesEnabled] = useState(true);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [selectedTile, setSelectedTile] = useState(null);
   const [isFlipping, setIsFlipping] = useState(false);
+
+  const bannerTimerRef = useRef(null);
+  const currentPlayerRef = useRef(null);
+
+  useEffect(() => {
+    currentPlayerRef.current = currentPlayer;
+  }, [currentPlayer]);
+
+  const showBanner = useCallback((headline, detail, tone = 'normal') => {
+    if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+    setBanner({ headline, detail, tone });
+    bannerTimerRef.current = setTimeout(() => setBanner(null), 4600);
+  }, []);
+
+  const mergePlayers = useCallback((incomingList) => {
+    setPlayers((prev) => {
+      const map = new Map(prev.map((p) => [p._id, p]));
+      incomingList.forEach((p) => map.set(p._id, p));
+      return Array.from(map.values()).sort((a, b) => b.money - a.money);
+    });
+    const me = currentPlayerRef.current;
+    if (me) {
+      const updatedMe = incomingList.find((p) => p._id === me._id);
+      if (updatedMe) setCurrentPlayer(updatedMe);
+    }
+  }, []);
+
+  const animateRollPayload = useCallback(async (payload) => {
+    const { rollEvent, affectedPlayers, world: nextWorld, log } = payload;
+    const actorId = rollEvent.actorId;
+    const isMyRoll = currentPlayerRef.current?._id === actorId;
+
+    if (isMyRoll) setIsRolling(true);
+    setDice(rollEvent.dice);
+
+    // 1. เดินทีละช่องตาม path
+    for (let i = 0; i < rollEvent.path.length; i += 1) {
+      const stepTile = rollEvent.path[i];
+      setVisualPositions((prev) => ({ ...prev, [actorId]: stepTile }));
+      setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
+      await wait(195);
+    }
+
+    // 2. กรณีชนแล้วดีดกลับ (Bonk)
+    if (rollEvent.collided) {
+      setBonkingMap((prev) => ({ ...prev, [actorId]: true }));
+      showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
+      await wait(480);
+      setVisualPositions((prev) => ({ ...prev, [actorId]: rollEvent.fromPos }));
+      setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
+      await wait(450);
+      setBonkingMap((prev) => ({ ...prev, [actorId]: false }));
+    } else if (rollEvent.warped) {
+      // 3. กรณีวาร์ปมุม 2 <-> มุม 4 (พร้อมสลับคนถ้าปลายทางมีคนยืน)
+      showBanner(rollEvent.headline, rollEvent.detail, 'warp');
+      await wait(320);
+      setVisualPositions((prev) => {
+        const next = { ...prev, [actorId]: rollEvent.warpTo };
+        if (rollEvent.swappedPlayerId) {
+          next[rollEvent.swappedPlayerId] = rollEvent.targetPos;
+        }
+        return next;
+      });
+      setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
+    } else {
+      const tone = rollEvent.worldFlipped ? 'flip' : 'normal';
+      showBanner(rollEvent.headline, rollEvent.detail, tone);
+    }
+
+    if (nextWorld) setWorld(nextWorld);
+    if (affectedPlayers?.length) mergePlayers(affectedPlayers);
+    if (log) setLogs((prev) => [log, ...prev].slice(0, 30));
+
+    if (isMyRoll) setIsRolling(false);
+  }, [mergePlayers, showBanner]);
+
+  const refreshMe = useCallback(async (playerId) => {
+    const id = playerId || currentPlayerRef.current?._id;
+    if (!id) return;
+    try {
+      const res = await fetch(`/api/auth/me/${id}`);
+      if (!res.ok) {
+        localStorage.removeItem(STORAGE_KEY);
+        return;
+      }
+      const data = await res.json();
+      if (data.player) {
+        setCurrentPlayer(data.player);
+        mergePlayers([data.player]);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [mergePlayers]);
 
   useEffect(() => {
     fetch('/api/game/bootstrap')
       .then((res) => res.json())
       .then((data) => {
         setBoard(data.board || []);
+        setRules(data.rules || null);
         setTilesState(data.tiles || []);
         if (data.world) setWorld(data.world);
         setDbConnected(Boolean(data.dbConnected));
+        setLogs(data.logs || []);
+
+        const list = data.players || [];
+        setPlayers(list);
+        const posMap = {};
+        list.forEach((p) => {
+          posMap[p._id] = p.position || 0;
+        });
+        setVisualPositions(posMap);
+
+        const savedId = localStorage.getItem(STORAGE_KEY);
+        if (savedId) {
+          refreshMe(savedId);
+        } else {
+          setShowAuth(true);
+        }
       })
       .catch((err) => console.error('Bootstrap error:', err));
 
@@ -34,9 +165,19 @@ export default function App() {
     socket.on('disconnect', () => setSocketConnected(false));
     socket.on('presence:count', (count) => setOnlineUsers(count));
     socket.on('world:updated', (nextWorld) => setWorld(nextWorld));
+    socket.on('player:joined', ({ player, log }) => {
+      if (player) {
+        setVisualPositions((prev) => ({ ...prev, [player._id]: player.position || 0 }));
+        mergePlayers([player]);
+      }
+      if (log) setLogs((prev) => [log, ...prev].slice(0, 30));
+    });
+    socket.on('game:rolled', (payload) => {
+      animateRollPayload(payload);
+    });
 
     return () => socket.disconnect();
-  }, []);
+  }, [animateRollPayload, mergePlayers, refreshMe]);
 
   const tileStateMap = useMemo(() => {
     const map = {};
@@ -46,18 +187,39 @@ export default function App() {
     return map;
   }, [tilesState]);
 
-  const handleMouseMove = (e) => {
-    if (cameraMode === 'flat') return;
-    const nx = (e.clientX / window.innerWidth - 0.5) * 2;  // -1 to 1
-    const ny = (e.clientY / window.innerHeight - 0.5) * 2; // -1 to 1
-    setParallax({
-      x: Number((nx * 3.2).toFixed(2)),
-      y: Number((-ny * 2.4).toFixed(2))
-    });
+  const handleAuthSuccess = (player) => {
+    localStorage.setItem(STORAGE_KEY, player._id);
+    setCurrentPlayer(player);
+    setVisualPositions((prev) => ({ ...prev, [player._id]: player.position || 0 }));
+    mergePlayers([player]);
+    setShowAuth(false);
+    showBanner(`ยินดีต้อนรับ ${player.username}!`, 'กดทอยลูกเต๋าตรงกลางกระดานเพื่อเริ่มเดินได้เลย');
   };
 
-  const handleMouseLeave = () => {
-    setParallax({ x: 0, y: 0 });
+  const handleLogout = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    setCurrentPlayer(null);
+    setShowAuth(true);
+  };
+
+  const handleRoll = async () => {
+    if (!currentPlayer || isRolling) return;
+    setIsRolling(true);
+    try {
+      const res = await fetch('/api/game/roll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: currentPlayer._id })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setIsRolling(false);
+        showBanner('ยังทอยไม่ได้ตอนนี้', data.error || 'เกิดข้อผิดพลาด', 'bonk');
+      }
+    } catch {
+      setIsRolling(false);
+      showBanner('เชื่อมต่อขัดข้อง', 'กรุณาลองกดทอยใหม่อีกครั้ง', 'bonk');
+    }
   };
 
   const handleDemoFlip = async () => {
@@ -69,16 +231,24 @@ export default function App() {
     }
   };
 
+  const handleMouseMove = (e) => {
+    if (cameraMode === 'flat') return;
+    const nx = (e.clientX / window.innerWidth - 0.5) * 2;
+    const ny = (e.clientY / window.innerHeight - 0.5) * 2;
+    setParallax({
+      x: Number((nx * 3.0).toFixed(2)),
+      y: Number((-ny * 2.2).toFixed(2))
+    });
+  };
+
   return (
     <div
       onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      onMouseLeave={() => setParallax({ x: 0, y: 0 })}
       className="relative w-screen h-screen overflow-hidden flex items-center justify-center transition-colors duration-1000"
-      style={{
-        backgroundColor: world.isFlipped ? '#EAEFE8' : '#F6F0E6'
-      }}
+      style={{ backgroundColor: world.isFlipped ? '#EAEFE8' : '#F6F0E6' }}
     >
-      {/* ชั้นแสงบรรยากาศลึกด้านล่าง (ปรับโทนสีตาม World Flip) */}
+      {/* แสงบรรยากาศด้านล่าง */}
       <div
         className="pointer-events-none absolute inset-0 z-0 transition-all duration-1000"
         style={{
@@ -88,41 +258,59 @@ export default function App() {
         }}
       />
 
-      {/* ชั้นละอองแสง/หิ่งห้อยด้านล่างกระดาน (มองเห็นลอยผ่านช่องเว้าตรงกลาง) */}
+      {/* ละอองแสง/หิ่งห้อยชั้นหลัง */}
       <AtmosphereCanvas isFlipped={world.isFlipped} layer="back" enabled={particlesEnabled} />
 
-      {/* HUD มุมซ้ายบน: สถานะระบบสด */}
-      <div className="fixed top-4 left-4 z-40 flex flex-col gap-2">
-        <div className="px-4 py-2.5 rounded-2xl bg-white/75 backdrop-blur-md border border-white/90 shadow-sm">
-          <h1 className="text-base font-bold text-[#3B312B] leading-none">Cozy Poly</h1>
-          <p className="text-[11px] text-[#7D6C5E] mt-1">3D Floating Ring & Firefly VFX</p>
-          <div className="flex items-center gap-3 mt-2 text-[11px]">
-            <span className={`inline-flex items-center gap-1 font-medium ${dbConnected ? 'text-emerald-600' : 'text-amber-600'}`}>
-              <Database className="w-3.5 h-3.5" />
-              {dbConnected ? 'MongoDB OK' : 'Memory Mode'}
-            </span>
-            <span className={`inline-flex items-center gap-1 font-medium ${socketConnected ? 'text-sky-600' : 'text-rose-500'}`}>
-              <Wifi className="w-3.5 h-3.5" />
-              ออนไลน์ {onlineUsers}
-            </span>
-          </div>
-        </div>
-      </div>
+      {/* ป้ายประกาศเหตุการณ์ด้านบนกลางจอ */}
+      <AnimatePresence>
+        {banner && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.95 }}
+            className={`fixed top-4 z-50 max-w-md px-5 py-2.5 rounded-2xl backdrop-blur-md border shadow-xl text-center pointer-events-none ${
+              banner.tone === 'bonk'
+                ? 'bg-rose-50/95 border-rose-200 text-rose-900'
+                : banner.tone === 'warp'
+                  ? 'bg-indigo-50/95 border-indigo-200 text-indigo-900'
+                  : banner.tone === 'flip'
+                    ? 'bg-emerald-50/95 border-emerald-200 text-emerald-900'
+                    : 'bg-white/92 border-white text-[#3B312B]'
+            }`}
+          >
+            <div className="text-xs font-bold">{banner.headline}</div>
+            {banner.detail && <div className="text-[11px] opacity-85 mt-0.5">{banner.detail}</div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* HUD มุมขวาล่าง: แผงควบคุมมุมมองกล้อง & ละอองแสง */}
+      {/* HUD ผู้เล่น + อันดับ + ฟีดข่าวสด */}
+      <PlayerHud
+        currentPlayer={currentPlayer}
+        rules={rules}
+        dbConnected={dbConnected}
+        socketConnected={socketConnected}
+        onlineUsers={onlineUsers}
+        logs={logs}
+        players={players}
+        onOpenAuth={() => setShowAuth(true)}
+        onLogout={handleLogout}
+        onRegenReached={() => refreshMe()}
+      />
+
+      {/* แผงสลับมุมกล้องและละอองแสง (มุมขวาล่าง) */}
       <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setParticlesEnabled((prev) => !prev)}
-          title="เปิด/ปิด ละอองแสงหิ่งห้อย"
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
             particlesEnabled
               ? 'bg-amber-50/90 border-amber-200 text-amber-800'
               : 'bg-white/75 border-white text-[#7D6C5E]'
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span className="hidden sm:inline">{particlesEnabled ? 'ละอองแสง: เปิด' : 'ละอองแสง: ปิด'}</span>
+          <span className="hidden sm:inline">{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
         </button>
 
         <div className="flex items-center p-1 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md">
@@ -130,24 +318,21 @@ export default function App() {
             { id: 'iso', label: '3D พอดีตา', icon: Box },
             { id: 'cinematic', label: '3D ลึกพิเศษ', icon: Eye },
             { id: 'flat', label: '2D แบน', icon: Square }
-          ].map(({ id, label, icon: Icon }) => {
-            const active = cameraMode === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setCameraMode(id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
-                  active
-                    ? 'bg-[#3B312B] text-white shadow-sm'
-                    : 'text-[#6E5D50] hover:bg-black/5'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            );
-          })}
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setCameraMode(id)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition ${
+                cameraMode === id
+                  ? 'bg-[#3B312B] text-white shadow-sm'
+                  : 'text-[#6E5D50] hover:bg-black/5'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -157,9 +342,19 @@ export default function App() {
           board={board}
           tileStateMap={tileStateMap}
           world={world}
+          rules={rules}
+          players={players}
+          visualPositions={visualPositions}
+          hopTicks={hopTicks}
+          bonkingMap={bonkingMap}
+          currentPlayer={currentPlayer}
+          dice={dice}
+          isRolling={isRolling}
           cameraMode={cameraMode}
           parallax={parallax}
           onSelectTile={setSelectedTile}
+          onRoll={handleRoll}
+          onOpenAuth={() => setShowAuth(true)}
           onDemoFlip={handleDemoFlip}
           isFlipping={isFlipping}
         />
@@ -169,8 +364,17 @@ export default function App() {
         </div>
       )}
 
-      {/* ชั้นหิ่งห้อย/ประกายแสงด้านหน้าบางๆ เพิ่มมิติความลึก */}
+      {/* ละอองแสง/หิ่งห้อยชั้นหน้า */}
       <AtmosphereCanvas isFlipped={world.isFlipped} layer="front" enabled={particlesEnabled} />
+
+      {/* หน้าต่างสร้างตัวละคร/เข้าเมือง */}
+      {showAuth && (
+        <AuthModal
+          canClose={Boolean(currentPlayer)}
+          onClose={() => setShowAuth(false)}
+          onSuccess={handleAuthSuccess}
+        />
+      )}
 
       {/* หน้าต่างดูข้อมูลช่องเมื่อกดคลิก */}
       {selectedTile && (

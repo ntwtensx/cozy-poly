@@ -1,0 +1,35 @@
+const gameRules = require('../config/gameRules');
+
+function syncPlayerEnergy(player, now = new Date()) {
+  const maxEnergy = gameRules.maxRollEnergy;
+  const regenMs = gameRules.energyRegenMinutes * 60 * 1000;
+
+  if (player.rollEnergy >= maxEnergy) {
+    return { changed: false, nextRegenAt: null };
+  }
+
+  const lastUpdate = player.lastEnergyUpdate ? new Date(player.lastEnergyUpdate) : now;
+  const elapsed = Math.max(0, now.getTime() - lastUpdate.getTime());
+  const gained = Math.floor(elapsed / regenMs);
+
+  let changed = false;
+  if (gained > 0) {
+    const nextEnergy = Math.min(maxEnergy, player.rollEnergy + gained);
+    player.rollEnergy = nextEnergy;
+    if (nextEnergy >= maxEnergy) {
+      player.lastEnergyUpdate = now;
+    } else {
+      player.lastEnergyUpdate = new Date(lastUpdate.getTime() + gained * regenMs);
+    }
+    changed = true;
+  }
+
+  const nextRegenAt =
+    player.rollEnergy >= maxEnergy
+      ? null
+      : new Date(new Date(player.lastEnergyUpdate).getTime() + regenMs);
+
+  return { changed, nextRegenAt };
+}
+
+module.exports = { syncPlayerEnergy };

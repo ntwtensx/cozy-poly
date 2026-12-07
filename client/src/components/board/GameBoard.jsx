@@ -1,7 +1,8 @@
-import React from 'react';
-import { RefreshCw, Sparkles } from 'lucide-react';
+import React, { useMemo } from 'react';
 import CornerCell from './CornerCell';
 import TileCell from './TileCell';
+import CenterArena from './CenterArena';
+import PlayerToken from './PlayerToken';
 
 const CAMERA_PRESETS = {
   iso: { tiltX: '48deg', rotateZ: '45deg', scale: 1 },
@@ -13,9 +14,19 @@ export default function GameBoard({
   board,
   tileStateMap,
   world,
+  rules,
+  players,
+  visualPositions,
+  hopTicks,
+  bonkingMap,
+  currentPlayer,
+  dice,
+  isRolling,
   cameraMode,
   parallax,
   onSelectTile,
+  onRoll,
+  onOpenAuth,
   onDemoFlip,
   isFlipping
 }) {
@@ -30,13 +41,24 @@ export default function GameBoard({
     '--parallax-y': isFlat ? '0deg' : `${parallax.y}deg`
   };
 
+  // คำนวณการจัดกลุ่มเฉพาะคนที่ยืนช่องเดียวกัน (เช่น ช่อง 0)
+  const tileGroups = useMemo(() => {
+    const groups = {};
+    players.forEach((p) => {
+      const pos = visualPositions[p._id] ?? p.position ?? 0;
+      if (!groups[pos]) groups[pos] = [];
+      groups[pos].push(p._id);
+    });
+    return groups;
+  }, [players, visualPositions]);
+
   return (
     <div className="board-stage relative z-20 w-full h-full flex items-center justify-center">
       <div
         style={boardStyle}
-        className={`board-ring ${isFlat ? 'is-flat' : 'is-iso'}`}
+        className={`board-ring relative ${isFlat ? 'is-flat' : 'is-iso'}`}
       >
-        {/* ชั้นเงาวงแหวนด้านล่าง ทำให้เห็นมิติกระดานลอยตัวเหนือพื้นหลัง */}
+        {/* ชั้นเงาวงแหวนลอยตัว */}
         <div className="board-shadow-ring" />
 
         {/* ช่องเดิน 40 ช่องรอบนอก */}
@@ -62,44 +84,37 @@ export default function GameBoard({
           );
         })}
 
-        {/* พื้นที่เว้าโล่ง 9x9 ตรงกลาง ทะลุลงไปเห็นแสงและหิ่งห้อย */}
-        <div
-          style={{ gridRow: '2 / 11', gridColumn: '2 / 11' }}
-          className="pointer-events-none relative z-20 flex items-center justify-center"
-        >
-          <div className="billboard-upright pointer-events-auto">
-            <div className="animate-cozy-float flex flex-col items-center justify-center px-6 py-5 rounded-[28px] bg-white/55 backdrop-blur-md border border-white/85 shadow-[0_18px_40px_rgba(64,48,32,0.14)] text-center">
-              <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest font-semibold text-[#8C7A6B]">
-                <Sparkles className="w-3 h-3 text-[#D49A2A]" />
-                Cozy Poly World
-              </span>
+        {/* แท่นลูกเต๋าและสถานะโลกตรงกลางช่องเว้า */}
+        <CenterArena
+          world={world}
+          rules={rules}
+          dice={dice}
+          isRolling={isRolling}
+          currentPlayer={currentPlayer}
+          onRoll={onRoll}
+          onOpenAuth={onOpenAuth}
+          onDemoFlip={onDemoFlip}
+          isFlipping={isFlipping}
+        />
 
-              <h2 className="text-xl font-bold text-[#3B312B] mt-1">
-                กองกลาง {Number(world.jackpotPot || 0).toLocaleString()} ฿
-              </h2>
-
-              <div
-                className={`mt-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold border ${
-                  world.isFlipped
-                    ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200'
-                    : 'bg-amber-50/90 text-amber-700 border-amber-200'
-                }`}
-              >
-                {world.isFlipped ? 'โหมดป่าแห่งความร่มเย็น' : 'โหมดเกาะชายหาดสวรรค์'}
-              </div>
-
-              <button
-                type="button"
-                onClick={onDemoFlip}
-                disabled={isFlipping}
-                className="mt-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#3B312B] hover:bg-[#52443B] text-white text-xs font-medium shadow-md transition active:scale-95 disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isFlipping ? 'animate-spin' : ''}`} />
-                ทดสอบพลิกมุม 2 & 4
-              </button>
-            </div>
-          </div>
-        </div>
+        {/* ตัวหมาก 3D ตั้งตรงของผู้เล่นทุกคน */}
+        {players.map((p) => {
+          const pos = visualPositions[p._id] ?? p.position ?? 0;
+          const group = tileGroups[pos] || [p._id];
+          const stackIndex = group.indexOf(p._id);
+          return (
+            <PlayerToken
+              key={p._id}
+              player={p}
+              tileIndex={pos}
+              hopTick={hopTicks[p._id] || 0}
+              isMe={currentPlayer?._id === p._id}
+              isBonking={Boolean(bonkingMap[p._id])}
+              stackIndex={stackIndex}
+              stackTotal={group.length}
+            />
+          );
+        })}
       </div>
     </div>
   );
