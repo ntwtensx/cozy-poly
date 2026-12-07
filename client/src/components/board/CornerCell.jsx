@@ -26,21 +26,21 @@ export default function CornerCell({ tile, isFlipped, onSelect }) {
         style={{
           gridRow: tile.grid.row,
           gridColumn: tile.grid.col,
-          backgroundColor: tile.soft
+          background: `linear-gradient(145deg, #FFFFFF 0%, ${tile.soft} 100%)`
         }}
-        className="tile-3d relative flex flex-col items-center justify-center p-1 cursor-pointer focus:outline-none"
+        className="tile-3d relative z-10 flex flex-col items-center justify-center p-1 cursor-pointer focus:outline-none"
       >
         <div
           className="billboard-upright flex flex-col items-center justify-center text-center pointer-events-none"
           style={{ color: tile.accent }}
         >
           <div
-            className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm mb-0.5 bg-white/90"
+            className="w-9 h-9 rounded-2xl flex items-center justify-center shadow-md mb-1 bg-white/95 border border-white"
             style={{ color: tile.accent }}
           >
             {renderIcon(tile.type, false)}
           </div>
-          <span className="text-[10px] font-bold leading-tight drop-shadow-sm bg-white/80 px-1.5 py-0.5 rounded-full">
+          <span className="text-[10px] font-bold leading-tight bg-white/90 px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap">
             {tile.name}
           </span>
         </div>
@@ -53,26 +53,26 @@ export default function CornerCell({ tile, isFlipped, onSelect }) {
       type="button"
       onClick={() => onSelect(tile)}
       style={{ gridRow: tile.grid.row, gridColumn: tile.grid.col }}
-      className="relative cursor-pointer focus:outline-none"
+      className="relative z-10 cursor-pointer focus:outline-none"
     >
       <motion.div
         animate={{ rotateY: isFlipped ? 180 : 0 }}
-        transition={{ duration: 0.7, type: 'spring', stiffness: 120, damping: 14 }}
+        transition={{ duration: 0.75, type: 'spring', stiffness: 110, damping: 14 }}
         className="flip-card-inner w-full h-full relative"
       >
         {/* ด้านปกติ */}
         <div
-          style={{ backgroundColor: tile.soft }}
+          style={{ background: `linear-gradient(145deg, #FFFFFF 0%, ${tile.soft} 100%)` }}
           className="tile-3d flip-face absolute inset-0 flex items-center justify-center p-1"
         >
           <div
             className="billboard-upright flex flex-col items-center text-center pointer-events-none"
             style={{ color: tile.accent }}
           >
-            <div className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm mb-0.5 bg-white/90">
+            <div className="w-9 h-9 rounded-2xl flex items-center justify-center shadow-md mb-1 bg-white/95 border border-white">
               {renderIcon(tile.type, false)}
             </div>
-            <span className="text-[9px] font-bold leading-tight bg-white/85 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+            <span className="text-[9px] font-bold leading-tight bg-white/90 px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap">
               {tile.name}
             </span>
           </div>
@@ -80,17 +80,17 @@ export default function CornerCell({ tile, isFlipped, onSelect }) {
 
         {/* ด้านพลิกกลับ (World Flip) */}
         <div
-          style={{ backgroundColor: tile.flippedSoft }}
+          style={{ background: `linear-gradient(145deg, #FFFFFF 0%, ${tile.flippedSoft} 100%)` }}
           className="tile-3d flip-face flip-face-back absolute inset-0 flex items-center justify-center p-1"
         >
           <div
             className="billboard-upright flex flex-col items-center text-center pointer-events-none"
             style={{ color: tile.flippedAccent }}
           >
-            <div className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm mb-0.5 bg-white/90">
+            <div className="w-9 h-9 rounded-2xl flex items-center justify-center shadow-md mb-1 bg-white/95 border border-white">
               {renderIcon(tile.type, true)}
             </div>
-            <span className="text-[9px] font-bold leading-tight bg-white/85 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+            <span className="text-[9px] font-bold leading-tight bg-white/90 px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap">
               {tile.flippedName}
             </span>
           </div>
