@@ -1,7 +1,7 @@
 module.exports = {
   gameName: 'Cozy Poly',
   maxRollEnergy: 10,
-  energyRegenMinutes: 15,
+  energyRegenSeconds: 1, // รีเจน 1 ลูกทุก 1 วินาที (แก้เลขนี้จุดเดียวเปลี่ยนทั้งเกม)
   startMoney: 10000,
   passStartBonus: 2000,
   lapsPerWorldFlip: 3,
@@ -14,15 +14,15 @@ module.exports = {
 
   // แลนด์มาร์ก 5 ขั้น
   landmarkMaxTier: 5,
-  landmarkTollPercentPerTier: 15, // 15% * tier (15%, 30%, 45%, 60%, 75%)
-  landmarkSelfUpgradeChance: 0.5, // 50% อัปขั้นหรือรับโบนัส / 50% เสียไป (ขายหรือสุ่มยกให้)
-  landmarkPayTollChance: 0.5,     // 50% จ่ายค่าผ่านทาง / 50% ขึ้นศาล 3 แบบ
-  minDebtTollFee: 350,            // ค่าผ่านทางขั้นต่ำต่อขั้นกรณีผู้มาเยือนกำลังติดหนี้
+  landmarkTollPercentPerTier: 15,
+  landmarkSelfUpgradeChance: 0.5,
+  landmarkPayTollChance: 0.5,
+  minDebtTollFee: 350,
 
   // โซนบ้าน 3 ขั้น
   houseMaxTier: 3,
-  houseRentRatePerTier: 0.24,     // baseValue * 0.24 * tier
-  houseBlockBonusMultiplier: 1.5, // โบนัสคูณ 1.5x เมื่อครองครบ 3 หลังติดกันในบล็อกเดียวกัน
-  houseSelfUpgradeChance: 0.7,    // 70% อัปขั้นหรือรีโนเวท / 30% เบื่อบ้าน
-  housePayRentChance: 0.75        // 75% จ่ายค่าเช่า / 25% ดีลชุมชน
+  houseRentRatePerTier: 0.24,
+  houseBlockBonusMultiplier: 1.5,
+  houseSelfUpgradeChance: 0.7,
+  housePayRentChance: 0.75
 };

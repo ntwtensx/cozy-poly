@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Database,
   Flame,
@@ -13,6 +13,9 @@ import {
 function formatCountdown(targetIso, nowMs) {
   if (!targetIso) return null;
   const diff = Math.max(0, new Date(targetIso).getTime() - nowMs);
+  if (diff < 60000) {
+    return `${Math.ceil(diff / 1000)} วิ`;
+  }
   const mins = Math.floor(diff / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -31,18 +34,24 @@ export default function PlayerHud({
   onRegenReached
 }) {
   const [nowMs, setNowMs] = useState(Date.now());
+  const lastReqRef = useRef({ iso: null, at: 0 });
 
   useEffect(() => {
     const timer = setInterval(() => {
       const t = Date.now();
       setNowMs(t);
-      if (
-        currentPlayer?.nextRegenAt &&
-        t >= new Date(currentPlayer.nextRegenAt).getTime() + 500
-      ) {
+      const nextIso = currentPlayer?.nextRegenAt;
+      if (!nextIso) return;
+
+      const targetMs = new Date(nextIso).getTime();
+      const alreadyRequested =
+        lastReqRef.current.iso === nextIso && t - lastReqRef.current.at < 2500;
+
+      if (t >= targetMs + 80 && !alreadyRequested) {
+        lastReqRef.current = { iso: nextIso, at: t };
         onRegenReached();
       }
-    }, 1000);
+    }, 250);
     return () => clearInterval(timer);
   }, [currentPlayer?.nextRegenAt, onRegenReached]);
 

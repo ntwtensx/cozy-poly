@@ -1,8 +1,15 @@
 const gameRules = require('../config/gameRules');
 
+function getRegenIntervalMs() {
+  if (typeof gameRules.energyRegenSeconds === 'number' && gameRules.energyRegenSeconds > 0) {
+    return gameRules.energyRegenSeconds * 1000;
+  }
+  return (gameRules.energyRegenMinutes || 15) * 60 * 1000;
+}
+
 function syncPlayerEnergy(player, now = new Date()) {
   const maxEnergy = gameRules.maxRollEnergy;
-  const regenMs = gameRules.energyRegenMinutes * 60 * 1000;
+  const regenMs = getRegenIntervalMs();
 
   if (player.rollEnergy >= maxEnergy) {
     return { changed: false, nextRegenAt: null };
