@@ -5,6 +5,8 @@ const TileStateSchema = new mongoose.Schema({
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Player', default: null },
   ownerName: { type: String, default: null },
   ownerColor: { type: String, default: null },
+  ownerColor2: { type: String, default: null },
+  ownerGradient: { type: String, default: null },
   ownerEmoji: { type: String, default: null },
   tier: { type: Number, default: 0 },
   occupantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Player', default: null },

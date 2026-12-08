@@ -2,7 +2,6 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Crown } from 'lucide-react';
 
-// กล่อง 3D แท้ (Top + ผนังซ้ายหน้า +Y + ผนังขวาหน้า +X) ตั้งขึ้นตามแกน +Z บนพื้นช่อง
 function Prism3D({
   w,
   d,
@@ -28,7 +27,6 @@ function Prism3D({
         transformStyle: 'preserve-3d'
       }}
     >
-      {/* หน้าบนสุด (หลังคา / ดาดฟ้า) */}
       <div
         style={{
           position: 'absolute',
@@ -48,7 +46,6 @@ function Prism3D({
         {topContent}
       </div>
 
-      {/* ผนังด้าน +Y (หันเฉียงลงซ้าย รับแสงอุ่น) */}
       <div
         style={{
           position: 'absolute',
@@ -67,7 +64,6 @@ function Prism3D({
         {leftContent}
       </div>
 
-      {/* ผนังด้าน +X (หันเฉียงลงขวา ใส่เงาเล็กน้อยให้ดูมีมิติ 3D) */}
       <div
         style={{
           position: 'absolute',
@@ -89,7 +85,6 @@ function Prism3D({
   );
 }
 
-// หน้าต่างไฟอุ่นสำหรับบ้านและแลนด์มาร์ก
 function WarmWindows({ rows = 1, cols = 2, hasDoor = false, isLandmark = false }) {
   return (
     <div className="w-full h-full flex flex-col items-center justify-between py-[1px]">
@@ -130,6 +125,7 @@ export default function TileBuilding3D({
   type,
   tier = 0,
   ownerColor = '#D98A4E',
+  ownerGradient = null,
   ownerEmoji = '🏠',
   ownerName = ''
 }) {
@@ -137,8 +133,8 @@ export default function TileBuilding3D({
 
   const isLandmark = type === 'landmark';
   const totalHeight = getBuildingHeightPx(type, tier);
+  const paint = ownerGradient || ownerColor;
 
-  // เฉดผนังครีมอุ่น (ด้าน +X เข้มกว่าเล็กน้อยให้เกิดแสง-เงา 3D ชัดเจน)
   const wallLight = isLandmark
     ? 'linear-gradient(180deg, #FFFDF7 0%, #F5EBD8 100%)'
     : 'linear-gradient(180deg, #FFFDF9 0%, #F7EFE2 100%)';
@@ -148,7 +144,7 @@ export default function TileBuilding3D({
 
   return (
     <motion.div
-      key={`${type}-${tier}-${ownerColor}`}
+      key={`${type}-${tier}-${paint}`}
       initial={{ scale: 0.35, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 280, damping: 16 }}
@@ -160,7 +156,7 @@ export default function TileBuilding3D({
       }}
       className="building-scale-root"
     >
-      {/* เงาอาคารทอดลงพื้นช่อง */}
+      {/* เงาอาคาร */}
       <div
         style={{
           position: 'absolute',
@@ -177,14 +173,11 @@ export default function TileBuilding3D({
         }}
       />
 
-      {/* ==========================================
-          บ้านพักอาศัย 3 ขั้น (Cozy House Tiers 1–3)
-      ========================================== */}
+      {/* บ้าน 3 ขั้นอิงตามเฉดไล่สีเจ้าของ */}
       {!isLandmark && (
         <>
           {tier === 1 && (
             <>
-              {/* ตัวบ้านชั้น 1 */}
               <Prism3D
                 w={22}
                 d={22}
@@ -196,25 +189,23 @@ export default function TileBuilding3D({
                 leftContent={<WarmWindows rows={1} cols={2} hasDoor />}
                 rightContent={<WarmWindows rows={1} cols={2} />}
               />
-              {/* หลังคาสีประจำตัวเจ้าของ */}
               <Prism3D
                 w={26}
                 d={26}
                 h={4}
                 zBase={12}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
-                borderColor="rgba(255,255,255,0.5)"
+                borderColor="rgba(255,255,255,0.55)"
               />
             </>
           )}
 
           {tier === 2 && (
             <>
-              {/* ตัวบ้านทาวน์เฮาส์ 2 ชั้น */}
               <Prism3D
                 w={24}
                 d={24}
@@ -226,28 +217,26 @@ export default function TileBuilding3D({
                 leftContent={<WarmWindows rows={2} cols={2} hasDoor />}
                 rightContent={<WarmWindows rows={2} cols={2} />}
               />
-              {/* แถบกันสาดสีเจ้าของตรงชั้นกลาง */}
               <Prism3D
                 w={26}
                 d={26}
                 h={2.5}
                 zBase={10}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
-                borderColor="rgba(255,255,255,0.35)"
+                borderColor="rgba(255,255,255,0.38)"
               />
-              {/* หลังคา 2 ชั้น */}
               <Prism3D
                 w={28}
                 d={28}
                 h={4.5}
                 zBase={20}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
                 borderColor="rgba(255,255,255,0.55)"
@@ -257,32 +246,29 @@ export default function TileBuilding3D({
 
           {tier >= 3 && (
             <>
-              {/* ฐานวิลล่ากว้าง */}
               <Prism3D
                 w={28}
                 d={28}
                 h={16}
                 zBase={0}
-                topBg={ownerColor}
+                topBg={paint}
                 leftWallBg={wallLight}
                 rightWallBg={wallShade}
                 leftContent={<WarmWindows rows={2} cols={3} hasDoor />}
                 rightContent={<WarmWindows rows={2} cols={2} />}
               />
-              {/* ขอบดาดฟ้าสีเจ้าของ */}
               <Prism3D
                 w={31}
                 d={31}
                 h={3}
                 zBase={16}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
                 borderColor="rgba(255,255,255,0.6)"
               />
-              {/* ชั้นเพนท์เฮาส์ด้านบน */}
               <Prism3D
                 w={18}
                 d={18}
@@ -294,15 +280,14 @@ export default function TileBuilding3D({
                 leftContent={<WarmWindows rows={1} cols={2} />}
                 rightContent={<WarmWindows rows={1} cols={2} />}
               />
-              {/* หลังคายอดวิลล่าสีเจ้าของ + ขอบทอง */}
               <Prism3D
                 w={21}
                 d={21}
                 h={4}
                 zBase={30}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.94)"
                 rightFilter="brightness(0.8)"
                 borderColor="#F5D06B"
@@ -312,12 +297,9 @@ export default function TileBuilding3D({
         </>
       )}
 
-      {/* ==========================================
-          แลนด์มาร์กประจำถิ่น 5 ขั้น (Monumental Stepped Tower 1–5)
-      ========================================== */}
+      {/* แลนด์มาร์ก 5 ขั้นอิงตามเฉดไล่สีเจ้าของ */}
       {isLandmark && (
         <>
-          {/* ขั้นที่ 1: ฐานวิหารกว้าง */}
           <Prism3D
             w={31}
             d={31}
@@ -335,15 +317,14 @@ export default function TileBuilding3D({
             d={34}
             h={3.5}
             zBase={11}
-            topBg={ownerColor}
-            leftWallBg={ownerColor}
-            rightWallBg={ownerColor}
+            topBg={paint}
+            leftWallBg={paint}
+            rightWallBg={paint}
             leftFilter="brightness(0.92)"
             rightFilter="brightness(0.78)"
             borderColor="#F5D06B"
           />
 
-          {/* ขั้นที่ 2: ชั้นกลางประดับหน้าต่างโค้ง */}
           {tier >= 2 && (
             <>
               <Prism3D
@@ -363,9 +344,9 @@ export default function TileBuilding3D({
                 d={27}
                 h={2.5}
                 zBase={22.5}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
                 borderColor="#F5D06B"
@@ -373,7 +354,6 @@ export default function TileBuilding3D({
             </>
           )}
 
-          {/* ขั้นที่ 3: หอชั้นสาม */}
           {tier >= 3 && (
             <>
               <Prism3D
@@ -393,9 +373,9 @@ export default function TileBuilding3D({
                 d={21}
                 h={2.5}
                 zBase={33}
-                topBg={ownerColor}
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.92)"
                 rightFilter="brightness(0.78)"
                 borderColor="#F5D06B"
@@ -403,7 +383,6 @@ export default function TileBuilding3D({
             </>
           )}
 
-          {/* ขั้นที่ 4: หอโคมไฟ */}
           {tier >= 4 && (
             <>
               <Prism3D
@@ -411,9 +390,9 @@ export default function TileBuilding3D({
                 d={14}
                 h={8}
                 zBase={35.5}
-                topBg="#F7D560"
-                leftWallBg={ownerColor}
-                rightWallBg={ownerColor}
+                topBg={paint}
+                leftWallBg={paint}
+                rightWallBg={paint}
                 leftFilter="brightness(0.96)"
                 rightFilter="brightness(0.82)"
                 borderColor="#F5D06B"
@@ -433,7 +412,6 @@ export default function TileBuilding3D({
             </>
           )}
 
-          {/* ขั้นที่ 5: ยอดหอคอยทองคำ + มงกุฎลอยหมุนเหนือยอด */}
           {tier >= 5 && (
             <>
               <Prism3D
@@ -442,8 +420,10 @@ export default function TileBuilding3D({
                 h={9.5}
                 zBase={45.5}
                 topBg="#FFF3B0"
-                leftWallBg="linear-gradient(180deg, #FFE082 0%, #D99B26 100%)"
-                rightWallBg="linear-gradient(180deg, #E6B53E 0%, #B07916 100%)"
+                leftWallBg={paint}
+                rightWallBg={paint}
+                leftFilter="brightness(1.06)"
+                rightFilter="brightness(0.86)"
                 borderColor="#FFF8DC"
               />
               <div
@@ -459,7 +439,8 @@ export default function TileBuilding3D({
                   <motion.div
                     animate={{ y: [0, -4, 0] }}
                     transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
-                    className="w-6 h-6 rounded-full bg-gradient-to-br from-[#FFE07D] to-[#D4921D] text-white flex items-center justify-center shadow-[0_0_12px_rgba(242,193,78,0.85)] border border-white"
+                    style={{ background: paint }}
+                    className="w-6 h-6 rounded-full text-white flex items-center justify-center shadow-[0_0_14px_rgba(242,193,78,0.85)] border-2 border-[#FFE89E]"
                   >
                     <Crown className="w-3.5 h-3.5" />
                   </motion.div>
@@ -470,7 +451,7 @@ export default function TileBuilding3D({
         </>
       )}
 
-      {/* ป้ายธงเจ้าของ + ระดับขั้นลอยตั้งตรงเหนือหลังคา (เห็นชัดทันทีทั้งกระดาน) */}
+      {/* ป้ายธงเจ้าของเฉดไล่สีลอยเหนือหลังคา */}
       <div
         style={{
           position: 'absolute',
@@ -480,8 +461,9 @@ export default function TileBuilding3D({
           transformStyle: 'preserve-3d'
         }}
       >
-        <div className="billboard-upright flex items-center gap-0.5 px-1.5 py-[1px] rounded-full shadow-md border border-white whitespace-nowrap"
-          style={{ backgroundColor: ownerColor }}
+        <div
+          className="billboard-upright flex items-center gap-0.5 px-1.5 py-[1px] rounded-full shadow-md border border-white whitespace-nowrap"
+          style={{ background: paint }}
           title={`${ownerName} • ขั้น ${tier}`}
         >
           <span className="text-[9px] leading-none">{ownerEmoji}</span>

@@ -6,7 +6,9 @@ import GameBoard from './components/board/GameBoard';
 import AtmosphereCanvas from './components/vfx/AtmosphereCanvas';
 import PlayerHud from './components/hud/PlayerHud';
 import AuthModal from './components/modals/AuthModal';
+import CustomizeModal from './components/modals/CustomizeModal';
 import EventModal from './components/modals/EventModal';
+import { getTileOwnerPaint } from './utils/colorTheme';
 
 const STORAGE_KEY = 'cozy_poly_player_id';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,6 +23,7 @@ export default function App() {
 
   const [currentPlayer, setCurrentPlayer] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [showCustomize, setShowCustomize] = useState(false);
 
   const [dbConnected, setDbConnected] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
@@ -88,13 +91,11 @@ export default function App() {
       setIsRolling(true);
     }
 
-    // 1. ยิงอนิเมชั่นลูกเต๋า 3D กระโดด-หมุน-เด้งลงพื้นกระดาน
     setDice(rollEvent.dice);
     setLastWasDouble(Boolean(rollEvent.isDouble));
     setRollTick((prev) => prev + 1);
     await wait(960);
 
-    // 2. เดินตัวหมากทีละช่องตาม path
     for (let i = 0; i < rollEvent.path.length; i += 1) {
       const stepTile = rollEvent.path[i];
       setVisualPositions((prev) => ({ ...prev, [actorId]: stepTile }));
@@ -102,7 +103,6 @@ export default function App() {
       await wait(185);
     }
 
-    // 3. จัดการชนดีดกลับ / วาร์ป / อีเวนต์
     if (rollEvent.collided) {
       setBonkingMap((prev) => ({ ...prev, [actorId]: true }));
       showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
@@ -146,6 +146,7 @@ export default function App() {
       const res = await fetch(`/api/auth/me/${id}`);
       if (!res.ok) {
         localStorage.removeItem(STORAGE_KEY);
+        setShowAuth(true);
         return;
       }
       const data = await res.json();
@@ -198,12 +199,16 @@ export default function App() {
       }
       if (log) setLogs((prev) => [log, ...prev].slice(0, 35));
     });
+    socket.on('player:updated', ({ player, affectedTiles }) => {
+      if (player) mergePlayers([player]);
+      if (affectedTiles?.length) mergeTiles(affectedTiles);
+    });
     socket.on('game:rolled', (payload) => {
       animateRollPayload(payload);
     });
 
     return () => socket.disconnect();
-  }, [animateRollPayload, mergePlayers, refreshMe]);
+  }, [animateRollPayload, mergePlayers, mergeTiles, refreshMe]);
 
   const tileStateMap = useMemo(() => {
     const map = {};
@@ -220,6 +225,13 @@ export default function App() {
     mergePlayers([player]);
     setShowAuth(false);
     showBanner(`ยินดีต้อนรับ ${player.username}!`, 'คลิกที่ลูกเต๋า 3D กลางกระดานเพื่อทอยและเริ่มเดินได้เลย');
+  };
+
+  const handleCustomizeSaved = (updatedPlayer, affectedTiles) => {
+    setCurrentPlayer(updatedPlayer);
+    mergePlayers([updatedPlayer]);
+    if (affectedTiles?.length) mergeTiles(affectedTiles);
+    showBanner('อัปเดตเฉดไล่สีเรียบร้อย!', 'บ้านและแลนด์มาร์กของคุณเปลี่ยนสีตามแล้ว');
   };
 
   const handleLogout = () => {
@@ -305,10 +317,8 @@ export default function App() {
         }}
       />
 
-      {/* ละอองแสง/หิ่งห้อยชั้นหลัง */}
       <AtmosphereCanvas isFlipped={world.isFlipped} layer="back" enabled={particlesEnabled} />
 
-      {/* ป้ายประกาศเหตุการณ์ด้านบนกลางจอ */}
       <AnimatePresence>
         {banner && (
           <motion.div
@@ -331,7 +341,6 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* HUD ผู้เล่น + อันดับ + ฟีดข่าวสด */}
       <PlayerHud
         currentPlayer={currentPlayer}
         rules={rules}
@@ -341,11 +350,12 @@ export default function App() {
         logs={logs}
         players={players}
         onOpenAuth={() => setShowAuth(true)}
+        onOpenCustomize={() => setShowCustomize(true)}
         onLogout={handleLogout}
         onRegenReached={() => refreshMe()}
       />
 
-      {/* มุมขวาล่าง: แถบสถานะโลก + พลิกโลก + สวิตช์หิ่งห้อย */}
+      {/* มุมขวาล่าง: สถานะโลก + พลิกโลก + สวิตช์หิ่งห้อย */}
       <div className="fixed bottom-4 right-4 z-40 flex flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md text-xs">
           <span
@@ -387,7 +397,6 @@ export default function App() {
         </button>
       </div>
 
-      {/* กระดานหลัก 3D พร้อมลูกเต๋าวางบนพื้นกลางกระดาน */}
       {board.length > 0 ? (
         <GameBoard
           board={board}
@@ -415,10 +424,8 @@ export default function App() {
         </div>
       )}
 
-      {/* ละอองแสง/หิ่งห้อยชั้นหน้า */}
       <AtmosphereCanvas isFlipped={world.isFlipped} layer="front" enabled={particlesEnabled} />
 
-      {/* หน้าต่างสร้างตัวละคร/เข้าเมือง */}
       {showAuth && (
         <AuthModal
           canClose={Boolean(currentPlayer)}
@@ -427,7 +434,14 @@ export default function App() {
         />
       )}
 
-      {/* ป๊อปอัพการ์ดโชคชะตา / คำพิพากษาศาล / แลนด์มาร์ก / บ้าน */}
+      {showCustomize && currentPlayer && (
+        <CustomizeModal
+          player={currentPlayer}
+          onClose={() => setShowCustomize(false)}
+          onSaved={handleCustomizeSaved}
+        />
+      )}
+
       <AnimatePresence>
         {activeEventCard && (
           <EventModal
@@ -445,8 +459,15 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#FFFDF9] border border-white shadow-2xl p-5 relative"
+            className="w-full max-w-sm rounded-3xl bg-[#FFFDF9] border border-white shadow-2xl p-5 relative overflow-hidden"
           >
+            {selectedState?.ownerName && (
+              <div
+                style={{ background: getTileOwnerPaint(selectedState, selectedTile.accent) }}
+                className="absolute inset-x-0 top-0 h-2"
+              />
+            )}
+
             <button
               type="button"
               onClick={() => setSelectedTile(null)}
@@ -457,7 +478,7 @@ export default function App() {
 
             <span
               style={{ backgroundColor: selectedTile.soft, color: selectedTile.accent }}
-              className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+              className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold mt-1"
             >
               ช่องที่ #{selectedTile.index} • {selectedTile.subtitle}
             </span>
@@ -475,8 +496,15 @@ export default function App() {
             <div className="mt-4 pt-3 border-t border-[#EFE7DB] grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-[#F7F1E8]">
                 <div className="text-[10px] text-[#8C7A6B]">ผู้ถือครอง</div>
-                <div className="font-semibold text-[#3B312B] mt-0.5 flex items-center gap-1">
-                  {selectedState?.ownerEmoji && <span>{selectedState.ownerEmoji}</span>}
+                <div className="font-semibold text-[#3B312B] mt-0.5 flex items-center gap-1.5">
+                  {selectedState?.ownerName && (
+                    <span
+                      style={{ background: getTileOwnerPaint(selectedState, selectedTile.accent) }}
+                      className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] border border-white shadow-xs"
+                    >
+                      {selectedState.ownerEmoji || '🏠'}
+                    </span>
+                  )}
                   <span>{selectedState?.ownerName || 'ยังไม่มีเจ้าของ'}</span>
                 </div>
               </div>

@@ -14,10 +14,21 @@ function getHouseBlockIndices(index) {
   return [index];
 }
 
+function getPlayerGradient(player) {
+  if (!player) return null;
+  if (player.avatarGradient) return player.avatarGradient;
+  const c1 = player.avatarColor || '#D98A4E';
+  const c2 = player.avatarColor2 || c1;
+  const angle = typeof player.avatarAngle === 'number' ? player.avatarAngle : 135;
+  return `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 100%)`;
+}
+
 function setTileOwner(tileDoc, player, tier) {
   tileDoc.ownerId = player ? player._id : null;
   tileDoc.ownerName = player ? player.username : null;
   tileDoc.ownerColor = player ? player.avatarColor : null;
+  tileDoc.ownerColor2 = player ? (player.avatarColor2 || player.avatarColor) : null;
+  tileDoc.ownerGradient = player ? getPlayerGradient(player) : null;
   tileDoc.ownerEmoji = player ? player.avatarEmoji : null;
   tileDoc.tier = player ? tier : 0;
 }
@@ -37,7 +48,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
   const affectedTiles = [];
   const baseValue = tileMeta.baseValue || 5000;
 
-  // กรณีที่ 1: ยังไม่มีเจ้าของ -> ยึดขั้นที่ 1 ทันที
   if (!tileDoc.ownerId) {
     setTileOwner(tileDoc, player, 1);
     await tileDoc.save();
@@ -63,13 +73,13 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // กรณีที่ 2: ตกแลนด์มาร์กของตัวเอง (50% อัปขั้นหรือรับโบนัส / 50% เสียไป)
   if (String(tileDoc.ownerId) === String(player._id)) {
     const isUpgrade = Math.random() < gameRules.landmarkSelfUpgradeChance;
 
     if (isUpgrade) {
       if (tileDoc.tier < gameRules.landmarkMaxTier) {
         tileDoc.tier += 1;
+        setTileOwner(tileDoc, player, tileDoc.tier);
         await tileDoc.save();
         affectedTiles.push(tileDoc.toObject());
         const nextPercent = tileDoc.tier * gameRules.landmarkTollPercentPerTier;
@@ -94,7 +104,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
         };
       }
 
-      // เต็มขั้น 5 แล้ว -> รับโบนัสปันผล
       const bonus = Math.round(baseValue * 0.45);
       player.money += bonus;
       return {
@@ -117,7 +126,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
       };
     }
 
-    // 50% เสียไป: สุ่มระหว่าง "ไม่อยากได้แล้ว" (ขายทอดตลาด) vs "ไม่อยากได้แล้ว จึงมอบให้" (สุ่มโอนให้คนอื่นทั้งขั้น)
     const otherPlayers = await Player.find({ _id: { $ne: player._id } });
     const giveAway = otherPlayers.length > 0 && Math.random() < 0.5;
     const prevTier = tileDoc.tier;
@@ -149,7 +157,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
       };
     }
 
-    // "ไม่อยากได้แล้ว" ขายทอดตลาดรับเงินสด แลนด์มาร์กกลับเป็นพื้นที่ว่าง
     const sellPrice = Math.round(baseValue * (0.4 + prevTier * 0.16));
     player.money += sellPrice;
     setTileOwner(tileDoc, null, 0);
@@ -176,10 +183,8 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // กรณีที่ 3: ตกแลนด์มาร์กของคนอื่น (50% เสียค่าผ่านทาง / 50% ฟ้องศาล 3 แบบ)
   const owner = await Player.findById(tileDoc.ownerId);
   if (!owner) {
-    // เจ้าของหายจากระบบ -> ยึดใหม่เป็นขั้น 1
     setTileOwner(tileDoc, player, 1);
     await tileDoc.save();
     affectedTiles.push(tileDoc.toObject());
@@ -223,7 +228,7 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
         title: `จ่ายค่าผ่านทางที่ ${tileMeta.name}`,
         subtitle: `เจ้าของ: ${owner.avatarEmoji} ${owner.username} (ขั้น ${tier})`,
         description: isVisitorInDebt
-          ? `คุณกำลังติดหนี้อยู่ ระบบจึงคิดค่าผ่านทางขั้นต่ำแทนเปอร์เซ็นต์ เพื่อเปิดทางให้ฟื้นตัวได้`
+          ? 'คุณกำลังติดหนี้อยู่ ระบบจึงคิดค่าผ่านทางขั้นต่ำแทนเปอร์เซ็นต์ เพื่อเปิดทางให้ฟื้นตัวได้'
           : `แลนด์มาร์กขั้น ${tier} เรียกเก็บค่าผ่านทาง ${tollPercent}% ของเงินสดที่มี (หัก 10% เข้ากองกลางมุม 3)`,
         accent: '#C95B49',
         soft: '#FCE8E4',
@@ -232,7 +237,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // 50% เกิดคดีฟ้องศาล! เช็กโล่กันศาลของเจ้าของก่อน
   if ((owner.shields || 0) > 0) {
     owner.shields -= 1;
     await owner.save();
@@ -258,11 +262,9 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // สุ่มคำพิพากษา 1 ใน 3 แบบ
   const courtRoll = Math.floor(Math.random() * 3);
 
   if (courtRoll === 0) {
-    // แบบ 1: ฟ้องศาลให้ถูกพ้นสภาพผู้ถือครอง
     setTileOwner(tileDoc, null, 0);
     await tileDoc.save();
     affectedTiles.push(tileDoc.toObject());
@@ -289,7 +291,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
   }
 
   if (courtRoll === 1) {
-    // แบบ 2: ฟ้องศาลยึดสภาพผู้ถือครอง (บังคับโอนสิทธิ์ทันทีทั้งขั้น!)
     setTileOwner(tileDoc, player, tier);
     await tileDoc.save();
     affectedTiles.push(tileDoc.toObject());
@@ -315,7 +316,6 @@ async function resolveLandmarkTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // แบบ 3: ฟ้องศาลเรียกค่าเสียหาย (เจ้าของต้องจ่ายก้อนนั้นให้เราแทน!)
   const { amount, tax, net } = transferMoneyWithTax(owner, player, rawToll, world);
   await owner.save();
   affectedPlayers.push(owner);
@@ -345,7 +345,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
   const affectedTiles = [];
   const baseValue = tileMeta.baseValue || 1500;
 
-  // กรณีที่ 1: บ้านว่าง -> รับบ้านขั้น 1 ทันที
   if (!tileDoc.ownerId) {
     setTileOwner(tileDoc, player, 1);
     await tileDoc.save();
@@ -371,12 +370,12 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // กรณีที่ 2: ตกบ้านตัวเอง (70% อัปขั้น/รีโนเวท vs 30% เบื่อบ้าน)
   if (String(tileDoc.ownerId) === String(player._id)) {
     const isUpgrade = Math.random() < gameRules.houseSelfUpgradeChance;
     if (isUpgrade) {
       if (tileDoc.tier < gameRules.houseMaxTier) {
         tileDoc.tier += 1;
+        setTileOwner(tileDoc, player, tileDoc.tier);
         await tileDoc.save();
         affectedTiles.push(tileDoc.toObject());
         return {
@@ -399,7 +398,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
         };
       }
 
-      // เต็มขั้น 3 -> รีโนเวทรับค่าเช่าพิเศษ
       const bonus = Math.round(baseValue * 0.35);
       player.money += bonus;
       return {
@@ -422,7 +420,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
       };
     }
 
-    // 30% เบื่อบ้าน -> 50% ขายคืนตลาด 80% ของมูลค่า / 50% ปล่อยร้างลด 1 ขั้น
     const prevTier = tileDoc.tier;
     if (Math.random() < 0.5 || prevTier <= 1) {
       const sellPrice = Math.round(baseValue * 0.8 * (0.6 + prevTier * 0.25));
@@ -473,7 +470,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // กรณีที่ 3: ตกบ้านคนอื่น (75% จ่ายค่าเช่า / 25% ดีลชุมชน)
   const owner = await Player.findById(tileDoc.ownerId);
   if (!owner) {
     setTileOwner(tileDoc, player, 1);
@@ -530,10 +526,8 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // 25% ดีลชุมชน (3 รูปแบบ)
   const dealRoll = Math.floor(Math.random() * 3);
   if (dealRoll === 0) {
-    // นอนฟรี
     return {
       logType: 'bonus',
       moneyDelta: 0,
@@ -544,7 +538,7 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
       eventCard: {
         kind: 'house_free',
         badge: 'ดีลชุมชน • พักฟรี',
-        title: `เจ้าของใจดีให้พักฟรี!`,
+        title: 'เจ้าของใจดีให้พักฟรี!',
         subtitle: `${tileMeta.name} ของ ${owner.username}`,
         description: `คุณชวน ${owner.avatarEmoji} ${owner.username} คุยถูกคอจนเจ้าของยกเว้นค่าเช่าให้ฟรีๆ ในรอบนี้`,
         accent: '#2A9D8F',
@@ -555,7 +549,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
   }
 
   if (dealRoll === 1) {
-    // เพื่อนบ้านร้องเรียน ลด 1 ขั้น (ถ้าขั้น 1 กลายเป็นว่าง)
     if (tileDoc.tier > 1) {
       tileDoc.tier -= 1;
     } else {
@@ -585,7 +578,6 @@ async function resolveHouseTile(player, tileMeta, tileDoc, world) {
     };
   }
 
-  // แบบ 3: ขอซื้อกิจการบังคับโอน (จ่ายครึ่งราคาฐาน ยึดมาทั้งขั้น!)
   const buyoutCost = Math.round(baseValue * 0.5);
   const { amount, tax, net } = transferMoneyWithTax(player, owner, buyoutCost, world);
   await owner.save();

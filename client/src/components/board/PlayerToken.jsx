@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { getBuildingHeightPx } from './TileBuilding3D';
+import { getPlayerPaint } from '../../utils/colorTheme';
 
 function getTrackPercent(index) {
   const total = 11.96;
@@ -40,6 +41,7 @@ export default function PlayerToken({
   stackTotal = 1
 }) {
   const base = getTrackPercent(tileIndex);
+  const paint = getPlayerPaint(player);
 
   let offsetX = 0;
   let offsetY = 0;
@@ -49,7 +51,6 @@ export default function PlayerToken({
     offsetY = Math.sin(angle) * 2.1;
   }
 
-  // ถ้ายืนอยู่บนช่องที่มีบ้านหรือแลนด์มาร์ก 3D ขยับตัวหมากมายืนด้านหน้าอาคารและยก Z พ้นหลังคา
   const hasBuilding = Boolean(standingTileState?.ownerName) && (standingTileState?.tier || 0) > 0;
   const buildingHeight = hasBuilding
     ? getBuildingHeightPx(standingTileMeta?.type, standingTileState?.tier)
@@ -109,9 +110,10 @@ export default function PlayerToken({
           className="relative flex flex-col items-center -translate-y-4"
         >
           <span
+            style={isMe ? { background: paint } : undefined}
             className={`mb-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap shadow-sm border ${
               isMe
-                ? 'bg-[#3B312B] text-white border-amber-300'
+                ? 'text-white border-white'
                 : 'bg-white/95 text-[#3B312B] border-white'
             }`}
           >
@@ -120,7 +122,7 @@ export default function PlayerToken({
 
           <div
             style={{
-              backgroundColor: player.avatarColor,
+              background: paint,
               boxShadow: isMe
                 ? '0 0 0 3px rgba(255,255,255,0.95), 0 8px 16px rgba(59,49,43,0.35)'
                 : '0 0 0 2px rgba(255,255,255,0.9), 0 6px 12px rgba(59,49,43,0.28)'
@@ -131,7 +133,7 @@ export default function PlayerToken({
           </div>
 
           <div
-            style={{ backgroundColor: player.avatarColor }}
+            style={{ background: player.avatarColor2 || player.avatarColor }}
             className="w-2.5 h-2.5 rotate-45 -mt-1.5 rounded-xs border-r border-b border-white/70"
           />
         </motion.div>

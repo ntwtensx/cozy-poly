@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crown, Home, Sparkles } from 'lucide-react';
 import TileBuilding3D from './TileBuilding3D';
+import { getTileOwnerPaint } from '../../utils/colorTheme';
 
 export default function TileCell({ tile, state, onSelect }) {
   const isLandmark = tile.type === 'landmark';
@@ -8,6 +9,7 @@ export default function TileCell({ tile, state, onSelect }) {
   const tier = state?.tier || 0;
   const hasOwner = Boolean(state?.ownerName) && tier > 0;
   const ownerColor = state?.ownerColor || tile.accent;
+  const ownerPaint = hasOwner ? getTileOwnerPaint(state, tile.accent) : tile.accent;
 
   const bgStyle = hasOwner
     ? `linear-gradient(145deg, #FFFFFF 0%, ${tile.soft} 100%)`
@@ -31,41 +33,39 @@ export default function TileCell({ tile, state, onSelect }) {
         isLandmark ? 'tile-landmark' : ''
       } ${hasOwner ? 'tile-owned' : ''}`}
     >
-      {/* กรอบแปลงที่ดินเรืองแสงสีประจำตัวเจ้าของ (เห็นชัดทันทีว่ามีเจ้าของแล้ว) */}
+      {/* พื้นแปลงที่ดินเรืองเฉดไล่สีเจ้าของ */}
       {hasOwner && (
         <div
           style={{
-            backgroundColor: ownerColor,
-            opacity: 0.16
+            background: ownerPaint,
+            opacity: 0.2
           }}
           className="pointer-events-none absolute inset-[2px] rounded-[8px]"
         />
       )}
 
-      {/* แถบสีประจำโซน */}
+      {/* แถบสีด้านบนช่อง (ใช้เฉดไล่สีของเจ้าของเมื่อถูกยึดแล้ว) */}
       <div
-        style={{ backgroundColor: hasOwner ? ownerColor : tile.accent }}
+        style={{ background: ownerPaint }}
         className={`absolute inset-x-1.5 top-1 rounded-full ${
-          isLandmark ? 'h-2 opacity-100' : 'h-1.5 opacity-85'
+          isLandmark ? 'h-2 opacity-100' : 'h-1.5 opacity-90'
         }`}
       />
 
-      {/* ลวดลายกรอบเพชรสำหรับช่องการ์ดโชคชะตา */}
       {isFate && (
         <div className="pointer-events-none absolute inset-2 rounded-md border border-dashed border-[#C46D8A]/40" />
       )}
 
-      {/* ถ้ามีเจ้าของ -> แสดงโมเดลบ้าน/แลนด์มาร์ก 3D ของจริงตั้งขึ้นบนช่อง! */}
       {hasOwner ? (
         <TileBuilding3D
           type={tile.type}
           tier={tier}
           ownerColor={ownerColor}
+          ownerGradient={ownerPaint}
           ownerEmoji={state?.ownerEmoji || '🏠'}
           ownerName={state?.ownerName || ''}
         />
       ) : (
-        /* ถ้ายังว่าง -> แสดงไอคอนโปร่งเบาๆ ให้แยกออกทันทีระหว่างช่องว่างกับช่องที่มีอาคาร */
         <div
           style={{ color: tile.accent }}
           className="billboard-upright flex flex-col items-center justify-center mt-0.5 pointer-events-none"

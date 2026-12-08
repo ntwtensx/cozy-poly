@@ -2,7 +2,15 @@ const Player = require('../models/Player');
 const TileState = require('../models/TileState');
 const FATE_CARDS = require('../config/fateCards');
 const { TILES } = require('../config/boardConfig');
-const gameRules = require('../config/gameRules');
+
+function getPlayerGradient(player) {
+  if (!player) return null;
+  if (player.avatarGradient) return player.avatarGradient;
+  const c1 = player.avatarColor || '#D98A4E';
+  const c2 = player.avatarColor2 || c1;
+  const angle = typeof player.avatarAngle === 'number' ? player.avatarAngle : 135;
+  return `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 100%)`;
+}
 
 async function resolveFateTile(player, tileMeta, world) {
   const card = FATE_CARDS[Math.floor(Math.random() * FATE_CARDS.length)];
@@ -83,7 +91,6 @@ async function resolveFateTile(player, tileMeta, world) {
         await target.save();
         affectedPlayers.push(target);
 
-        // อัปเดตสิทธิ์ยึดช่อง (ช่อง 0 ไม่เก็บ occupant)
         if (myPos !== 0) {
           const t1 = await TileState.findOneAndUpdate(
             { tileIndex: myPos },
@@ -148,6 +155,9 @@ async function resolveFateTile(player, tileMeta, world) {
       if (upgradable.length > 0) {
         const picked = upgradable[Math.floor(Math.random() * upgradable.length)];
         picked.tier += 1;
+        picked.ownerColor = player.avatarColor;
+        picked.ownerColor2 = player.avatarColor2 || player.avatarColor;
+        picked.ownerGradient = getPlayerGradient(player);
         await picked.save();
         affectedTiles.push(picked.toObject());
         const meta = TILES[picked.tileIndex];
@@ -173,6 +183,8 @@ async function resolveFateTile(player, tileMeta, world) {
         picked.ownerId = player._id;
         picked.ownerName = player.username;
         picked.ownerColor = player.avatarColor;
+        picked.ownerColor2 = player.avatarColor2 || player.avatarColor;
+        picked.ownerGradient = getPlayerGradient(player);
         picked.ownerEmoji = player.avatarEmoji;
         picked.tier = 1;
         await picked.save();
@@ -228,7 +240,7 @@ async function resolveFateTile(player, tileMeta, world) {
       player.money -= fee;
       world.jackpotPot = (world.jackpotPot || 0) + toPot;
       moneyDelta = -fee;
-      resultSummary = `เจอค่าซ่อมบำรุงฉุกเฉิน -1,500 ฿ (เข้ากองกลางมุม 3 จำนวน +750 ฿)`;
+      resultSummary = 'เจอค่าซ่อมบำรุงฉุกเฉิน -1,500 ฿ (เข้ากองกลางมุม 3 จำนวน +750 ฿)';
       pills = ['-1,500 ฿', 'กองกลาง +750 ฿'];
       break;
     }
