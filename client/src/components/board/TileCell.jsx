@@ -1,13 +1,15 @@
 import React from 'react';
 import { Crown, Home, Sparkles } from 'lucide-react';
 import TileBuilding3D from './TileBuilding3D';
+import TileDrop3D from './TileDrop3D';
 import { getTileOwnerPaint } from '../../utils/colorTheme';
 
-export default function TileCell({ tile, state, onSelect }) {
+export default function TileCell({ tile, state, isVfxTarget = false, vfxType = null, onSelect }) {
   const isLandmark = tile.type === 'landmark';
   const isFate = tile.type === 'fate';
   const tier = state?.tier || 0;
   const hasOwner = Boolean(state?.ownerName) && tier > 0;
+  const hasItem = Boolean(state?.boardItem?.type);
   const ownerColor = state?.ownerColor || tile.accent;
   const ownerPaint = hasOwner ? getTileOwnerPaint(state, tile.accent) : tile.accent;
 
@@ -27,24 +29,38 @@ export default function TileCell({ tile, state, onSelect }) {
         gridRow: tile.grid.row,
         gridColumn: tile.grid.col,
         background: bgStyle,
-        borderColor: hasOwner ? ownerColor : 'rgba(255, 255, 255, 0.92)'
+        borderColor: isVfxTarget
+          ? vfxType === 'white_hole'
+            ? '#F59E0B'
+            : '#7C3AED'
+          : hasOwner
+            ? ownerColor
+            : 'rgba(255, 255, 255, 0.92)'
       }}
       className={`tile-3d relative z-10 flex flex-col items-center justify-center p-0.5 cursor-pointer group focus:outline-none ${
         isLandmark ? 'tile-landmark' : ''
-      } ${hasOwner ? 'tile-owned' : ''}`}
+      } ${hasOwner ? 'tile-owned' : ''} ${isVfxTarget ? 'tile-vfx-pulse' : ''}`}
     >
+      {/* กรอบแสงเรืองตอนโดนหลุมดำ/หลุมขาวเล็งเป้า */}
+      {isVfxTarget && (
+        <div
+          className={`pointer-events-none absolute -inset-1 rounded-[12px] border-2 animate-pulse ${
+            vfxType === 'white_hole'
+              ? 'border-amber-400 bg-amber-300/25 shadow-[0_0_20px_rgba(251,191,36,0.75)]'
+              : 'border-violet-500 bg-violet-500/25 shadow-[0_0_22px_rgba(124,58,237,0.85)]'
+          }`}
+        />
+      )}
+
       {/* พื้นแปลงที่ดินเรืองเฉดไล่สีเจ้าของ */}
       {hasOwner && (
         <div
-          style={{
-            background: ownerPaint,
-            opacity: 0.2
-          }}
+          style={{ background: ownerPaint, opacity: 0.2 }}
           className="pointer-events-none absolute inset-[2px] rounded-[8px]"
         />
       )}
 
-      {/* แถบสีด้านบนช่อง (ใช้เฉดไล่สีของเจ้าของเมื่อถูกยึดแล้ว) */}
+      {/* แถบสีด้านบนช่อง */}
       <div
         style={{ background: ownerPaint }}
         className={`absolute inset-x-1.5 top-1 rounded-full ${
@@ -68,7 +84,9 @@ export default function TileCell({ tile, state, onSelect }) {
       ) : (
         <div
           style={{ color: tile.accent }}
-          className="billboard-upright flex flex-col items-center justify-center mt-0.5 pointer-events-none"
+          className={`billboard-upright flex flex-col items-center justify-center mt-0.5 pointer-events-none ${
+            hasItem ? 'opacity-25' : ''
+          }`}
         >
           {isLandmark && (
             <div className="w-6 h-6 rounded-full bg-white/95 shadow-sm flex items-center justify-center">
@@ -83,6 +101,9 @@ export default function TileCell({ tile, state, onSelect }) {
           </span>
         </div>
       )}
+
+      {/* กับดักเปลือกกล้วย / แมวส้ม / กระเป๋าหล่น / คุกกี้แดง ปักแสดงบนพื้นช่อง 3D จริง! */}
+      {hasItem && <TileDrop3D item={state.boardItem} hasBuilding={hasOwner} />}
     </button>
   );
 }

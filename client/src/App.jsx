@@ -13,11 +13,23 @@ import { getTileOwnerPaint } from './utils/colorTheme';
 const STORAGE_KEY = 'cozy_poly_player_id';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const ITEM_NAMES = {
+  banana: '🍌 กับดักเปลือกกล้วย (เหยียบแล้วลื่นถอยหลัง 4 ช่อง)',
+  cat_trap: '🐈 กับดักแมวส้มดักปล้น (เหยียบแล้วโดนฉก 15%)',
+  lost_wallet: '👛 กระเป๋าตังค์หล่น (เดินตกเก็บเงินสดยกกระเป๋า)',
+  cookie_tin: '🍪 กระป๋องคุกกี้แดงฝังดิน (ขุดเจอรับ ×1.25 เท่า)'
+};
+
 export default function App() {
   const [board, setBoard] = useState([]);
   const [rules, setRules] = useState(null);
   const [tilesState, setTilesState] = useState([]);
-  const [world, setWorld] = useState({ isFlipped: false, globalLapCount: 0, jackpotPot: 5000 });
+  const [world, setWorld] = useState({
+    isFlipped: false,
+    globalLapCount: 0,
+    jackpotPot: 5000,
+    blackHoleVault: []
+  });
   const [players, setPlayers] = useState([]);
   const [logs, setLogs] = useState([]);
 
@@ -38,6 +50,7 @@ export default function App() {
   const [visualPositions, setVisualPositions] = useState({});
   const [hopTicks, setHopTicks] = useState({});
   const [bonkingMap, setBonkingMap] = useState({});
+  const [activeVfx, setActiveVfx] = useState(null);
   const [banner, setBanner] = useState(null);
   const [activeEventCard, setActiveEventCard] = useState(null);
 
@@ -47,6 +60,7 @@ export default function App() {
   const [isFlipping, setIsFlipping] = useState(false);
 
   const bannerTimerRef = useRef(null);
+  const vfxTimerRef = useRef(null);
   const currentPlayerRef = useRef(null);
 
   useEffect(() => {
@@ -56,7 +70,14 @@ export default function App() {
   const showBanner = useCallback((headline, detail, tone = 'normal') => {
     if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
     setBanner({ headline, detail, tone });
-    bannerTimerRef.current = setTimeout(() => setBanner(null), 5000);
+    bannerTimerRef.current = setTimeout(() => setBanner(null), 5400);
+  }, []);
+
+  const triggerVfx = useCallback((vfxPayload) => {
+    if (!vfxPayload) return;
+    if (vfxTimerRef.current) clearTimeout(vfxTimerRef.current);
+    setActiveVfx({ ...vfxPayload, id: Date.now() });
+    vfxTimerRef.current = setTimeout(() => setActiveVfx(null), 2200);
   }, []);
 
   const mergePlayers = useCallback((incomingList) => {
@@ -91,18 +112,27 @@ export default function App() {
       setIsRolling(true);
     }
 
+    // 1. ลูกเต๋า 3D กระโดด-หมุน-เด้งลงพื้นกระดาน
     setDice(rollEvent.dice);
     setLastWasDouble(Boolean(rollEvent.isDouble));
     setRollTick((prev) => prev + 1);
     await wait(960);
 
+    // 2. เดินตัวหมากทีละช่อง
     for (let i = 0; i < rollEvent.path.length; i += 1) {
       const stepTile = rollEvent.path[i];
       setVisualPositions((prev) => ({ ...prev, [actorId]: stepTile }));
       setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
-      await wait(185);
+      await wait(180);
     }
 
+    // 3. อนิเมชั่นหลุมดำ/หลุมขาว (ถ้ามี)
+    if (rollEvent.vfx) {
+      triggerVfx(rollEvent.vfx);
+      await wait(420);
+    }
+
+    // 4. จัดการชนดีดกลับ / ลื่นเปลือกกล้วย / วาร์ป / ดูดเหยื่อ
     if (rollEvent.collided) {
       setBonkingMap((prev) => ({ ...prev, [actorId]: true }));
       showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
@@ -111,6 +141,12 @@ export default function App() {
       setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
       await wait(420);
       setBonkingMap((prev) => ({ ...prev, [actorId]: false }));
+    } else if (typeof rollEvent.slippedTo === 'number') {
+      showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
+      await wait(300);
+      setVisualPositions((prev) => ({ ...prev, [actorId]: rollEvent.slippedTo }));
+      setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
+      await wait(360);
     } else if (rollEvent.warped) {
       showBanner(rollEvent.headline, rollEvent.detail, 'warp');
       await wait(320);
@@ -123,8 +159,23 @@ export default function App() {
       });
       setHopTicks((prev) => ({ ...prev, [actorId]: (prev[actorId] || 0) + 1 }));
     } else {
-      const tone = rollEvent.worldFlipped ? 'flip' : 'normal';
+      const tone = rollEvent.vfx
+        ? 'warp'
+        : rollEvent.worldFlipped
+          ? 'flip'
+          : 'normal';
       showBanner(rollEvent.headline, rollEvent.detail, tone);
+    }
+
+    // อนิเมชั่นเพื่อนโดนแม่เหล็กดูดข้ามกระดาน
+    if (rollEvent.summonedPlayers?.length) {
+      setVisualPositions((prev) => {
+        const next = { ...prev };
+        rollEvent.summonedPlayers.forEach((sp) => {
+          next[sp.playerId] = sp.toTile;
+        });
+        return next;
+      });
     }
 
     if (nextWorld) setWorld(nextWorld);
@@ -137,7 +188,7 @@ export default function App() {
     }
 
     if (isMyRoll) setIsRolling(false);
-  }, [mergePlayers, mergeTiles, showBanner]);
+  }, [mergePlayers, mergeTiles, showBanner, triggerVfx]);
 
   const refreshMe = useCallback(async (playerId) => {
     const id = playerId || currentPlayerRef.current?._id;
@@ -216,6 +267,10 @@ export default function App() {
       map[t.tileIndex] = t;
     });
     return map;
+  }, [tilesState]);
+
+  const activeItemsCount = useMemo(() => {
+    return tilesState.filter((t) => Boolean(t.boardItem?.type)).length;
   }, [tilesState]);
 
   const handleAuthSuccess = (player) => {
@@ -299,6 +354,7 @@ export default function App() {
 
   const lapsTarget = rules?.lapsPerWorldFlip || 3;
   const lapProgress = (world.globalLapCount || 0) % lapsTarget;
+  const blackHoleCount = Array.isArray(world.blackHoleVault) ? world.blackHoleVault.length : 0;
 
   return (
     <div
@@ -329,7 +385,7 @@ export default function App() {
               banner.tone === 'bonk'
                 ? 'bg-rose-50/95 border-rose-200 text-rose-900'
                 : banner.tone === 'warp'
-                  ? 'bg-indigo-50/95 border-indigo-200 text-indigo-900'
+                  ? 'bg-violet-50/95 border-violet-200 text-violet-900'
                   : banner.tone === 'flip'
                     ? 'bg-emerald-50/95 border-emerald-200 text-emerald-900'
                     : 'bg-white/94 border-white text-[#3B312B]'
@@ -355,46 +411,69 @@ export default function App() {
         onRegenReached={() => refreshMe()}
       />
 
-      {/* มุมขวาล่าง: สถานะโลก + พลิกโลก + สวิตช์หิ่งห้อย */}
-      <div className="fixed bottom-4 right-4 z-40 flex flex-wrap items-center justify-end gap-2">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md text-xs">
-          <span
-            className={`inline-flex items-center gap-1 font-bold ${
-              world.isFlipped ? 'text-emerald-700' : 'text-amber-700'
-            }`}
-          >
-            {world.isFlipped ? <Trees className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">
-              {world.isFlipped ? 'ป่าแห่งความร่มเย็น' : 'เกาะชายหาดสวรรค์'}
+      {/* มุมขวาล่าง: ตัวนับหลุมดำ + กับดักบนกระดาน + สถานะโลก + พลิกโลก + สวิตช์หิ่งห้อย */}
+      <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
+        {(blackHoleCount > 0 || activeItemsCount > 0) && (
+          <div className="flex items-center gap-1.5">
+            {blackHoleCount > 0 && (
+              <span
+                title="บ้านที่ถูกหลุมดำกลืน รอคนเปิดเจอหลุมขาวมาระเบิดยึด!"
+                className="px-2.5 py-1 rounded-full bg-[#241345]/90 text-violet-100 text-[10px] font-bold border border-violet-400/50 shadow-md"
+              >
+                🕳️ คลังหลุมดำ {blackHoleCount} หลัง
+              </span>
+            )}
+            {activeItemsCount > 0 && (
+              <span
+                title="จำนวนกับดักและกระเป๋าตังค์หล่นที่วางอยู่บนพื้นช่อง 3D ตอนนี้"
+                className="px-2.5 py-1 rounded-full bg-white/88 text-[#5B4D42] text-[10px] font-bold border border-white shadow-sm"
+              >
+                🍌 บนพื้น {activeItemsCount} จุด
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md text-xs">
+            <span
+              className={`inline-flex items-center gap-1 font-bold ${
+                world.isFlipped ? 'text-emerald-700' : 'text-amber-700'
+              }`}
+            >
+              {world.isFlipped ? <Trees className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {world.isFlipped ? 'ป่าแห่งความร่มเย็น' : 'เกาะชายหาดสวรรค์'}
+              </span>
             </span>
-          </span>
-          <span className="text-[10px] font-semibold text-[#7D6C5E] bg-[#F5EFE6] px-2 py-0.5 rounded-full">
-            รอบ {lapProgress}/{lapsTarget}
-          </span>
+            <span className="text-[10px] font-semibold text-[#7D6C5E] bg-[#F5EFE6] px-2 py-0.5 rounded-full">
+              รอบ {lapProgress}/{lapsTarget}
+            </span>
+            <button
+              type="button"
+              onClick={handleDemoFlip}
+              disabled={isFlipping}
+              title="ทดสอบพลิกมุม 2 & 4"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#3B312B] hover:bg-[#52443B] text-white text-[10px] font-bold transition active:scale-95 disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3 h-3 ${isFlipping ? 'animate-spin' : ''}`} />
+              พลิกโลก
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={handleDemoFlip}
-            disabled={isFlipping}
-            title="ทดสอบพลิกมุม 2 & 4"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#3B312B] hover:bg-[#52443B] text-white text-[10px] font-bold transition active:scale-95 disabled:opacity-60"
+            onClick={() => setParticlesEnabled((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
+              particlesEnabled
+                ? 'bg-amber-50/90 border-amber-200 text-amber-800'
+                : 'bg-white/75 border-white text-[#7D6C5E]'
+            }`}
           >
-            <RefreshCw className={`w-3 h-3 ${isFlipping ? 'animate-spin' : ''}`} />
-            พลิกโลก
+            <Sparkles className="w-4 h-4" />
+            <span className="hidden sm:inline">{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setParticlesEnabled((prev) => !prev)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
-            particlesEnabled
-              ? 'bg-amber-50/90 border-amber-200 text-amber-800'
-              : 'bg-white/75 border-white text-[#7D6C5E]'
-          }`}
-        >
-          <Sparkles className="w-4 h-4" />
-          <span className="hidden sm:inline">{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
-        </button>
       </div>
 
       {board.length > 0 ? (
@@ -413,6 +492,7 @@ export default function App() {
           isWaitingRoll={isWaitingRoll}
           lastWasDouble={lastWasDouble}
           isRolling={isRolling}
+          activeVfx={activeVfx}
           parallax={parallax}
           onSelectTile={setSelectedTile}
           onRoll={handleRoll}
@@ -451,7 +531,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* หน้าต่างดูข้อมูลช่องเมื่อกดคลิก */}
+      {/* หน้าต่างดูข้อมูลช่อง + แสดงกับดัก/ไอเทมที่ปักอยู่บนพื้นช่อง */}
       {selectedTile && (
         <div
           onClick={() => setSelectedTile(null)}
@@ -492,6 +572,21 @@ export default function App() {
             <p className="text-xs text-[#6E5D50] mt-1.5 leading-relaxed">
               {selectedTile.description}
             </p>
+
+            {/* กล่องแจ้งเตือนกับดัก/ไอเทมที่วางอยู่บนช่องนี้ */}
+            {selectedState?.boardItem?.type && (
+              <div className="mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs">
+                <div className="font-bold text-amber-900">
+                  {ITEM_NAMES[selectedState.boardItem.type] || 'ไอเทมปริศนา'}
+                </div>
+                <div className="text-[11px] text-amber-800/90 mt-0.5">
+                  วางโดย: {selectedState.boardItem.ownerEmoji || '✨'} {selectedState.boardItem.ownerName || 'ปริศนา'}
+                  {selectedState.boardItem.amount > 0
+                    ? ` • มูลค่า ${Number(selectedState.boardItem.amount).toLocaleString()} ฿`
+                    : ''}
+                </div>
+              </div>
+            )}
 
             <div className="mt-4 pt-3 border-t border-[#EFE7DB] grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-xl bg-[#F7F1E8]">

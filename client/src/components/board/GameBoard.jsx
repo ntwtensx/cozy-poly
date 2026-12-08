@@ -3,6 +3,7 @@ import CornerCell from './CornerCell';
 import TileCell from './TileCell';
 import Dice3D from './Dice3D';
 import PlayerToken from './PlayerToken';
+import BlackHoleVortex from './BlackHoleVortex';
 
 export default function GameBoard({
   board,
@@ -19,6 +20,7 @@ export default function GameBoard({
   isWaitingRoll,
   lastWasDouble,
   isRolling,
+  activeVfx,
   parallax,
   onSelectTile,
   onRoll,
@@ -38,6 +40,10 @@ export default function GameBoard({
     });
     return groups;
   }, [players, visualPositions]);
+
+  const vfxSet = useMemo(() => {
+    return new Set(activeVfx?.tileIndices || []);
+  }, [activeVfx]);
 
   return (
     <div className="board-stage relative z-20 w-full h-full flex items-center justify-center">
@@ -62,11 +68,17 @@ export default function GameBoard({
               key={tile.index}
               tile={tile}
               state={tileStateMap[tile.index]}
+              isVfxTarget={vfxSet.has(tile.index)}
+              vfxType={activeVfx?.type || null}
               onSelect={onSelectTile}
             />
           );
         })}
 
+        {/* วงแหวนหลุมดำ / หลุมขาว กลางช่องเว้า 3D */}
+        <BlackHoleVortex vfx={activeVfx} />
+
+        {/* ลูกเต๋า 3D วางบนพื้นกลางกระดานจริง */}
         <Dice3D
           values={dice}
           rollTick={rollTick}
@@ -79,6 +91,7 @@ export default function GameBoard({
           onOpenAuth={onOpenAuth}
         />
 
+        {/* ตัวหมาก 3D ตั้งตรงของผู้เล่นทุกคน */}
         {players.map((p) => {
           const pos = visualPositions[p._id] ?? p.position ?? 0;
           const group = tileGroups[pos] || [p._id];
