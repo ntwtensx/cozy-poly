@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Sparkles, X } from 'lucide-react';
+import { RefreshCw, Sparkles, Sun, Trees, X } from 'lucide-react';
 import GameBoard from './components/board/GameBoard';
 import AtmosphereCanvas from './components/vfx/AtmosphereCanvas';
 import PlayerHud from './components/hud/PlayerHud';
@@ -88,7 +88,7 @@ export default function App() {
       setIsRolling(true);
     }
 
-    // 1. ยิงอนิเมชั่นลูกเต๋า 3D กระโดด-หมุน-เด้งลงพื้นก่อนเริ่มเดินหมาก
+    // 1. ยิงอนิเมชั่นลูกเต๋า 3D กระโดด-หมุน-เด้งลงพื้นกระดาน
     setDice(rollEvent.dice);
     setLastWasDouble(Boolean(rollEvent.isDouble));
     setRollTick((prev) => prev + 1);
@@ -219,7 +219,7 @@ export default function App() {
     setVisualPositions((prev) => ({ ...prev, [player._id]: player.position || 0 }));
     mergePlayers([player]);
     setShowAuth(false);
-    showBanner(`ยินดีต้อนรับ ${player.username}!`, 'กดทอยลูกเต๋า 3D ตรงหน้าจอกลางเพื่อเริ่มเดินได้เลย');
+    showBanner(`ยินดีต้อนรับ ${player.username}!`, 'คลิกที่ลูกเต๋า 3D กลางกระดานเพื่อทอยและเริ่มเดินได้เลย');
   };
 
   const handleLogout = () => {
@@ -248,7 +248,7 @@ export default function App() {
     } catch {
       setIsWaitingRoll(false);
       setIsRolling(false);
-      showBanner('เชื่อมต่อขัดข้อง', 'กรุณาลองกดทอยใหม่อีกครั้ง', 'bonk');
+      showBanner('เชื่อมต่อขัดข้อง', 'กรุณาลองคลิกลูกเต๋าใหม่อีกครั้ง', 'bonk');
     }
   };
 
@@ -284,6 +284,9 @@ export default function App() {
     }
     return null;
   }, [selectedTile, selectedState, rules]);
+
+  const lapsTarget = rules?.lapsPerWorldFlip || 3;
+  const lapProgress = (world.globalLapCount || 0) % lapsTarget;
 
   return (
     <div
@@ -342,23 +345,49 @@ export default function App() {
         onRegenReached={() => refreshMe()}
       />
 
-      {/* มุมขวาล่าง: เหลือเฉพาะปุ่มเปิด/ปิดละอองแสงหิ่งห้อย (มุมมอง 3D ล็อกถาวรแล้ว) */}
-      <div className="fixed bottom-4 right-4 z-40">
+      {/* มุมขวาล่าง: แถบสถานะโลก + พลิกโลก + สวิตช์หิ่งห้อย */}
+      <div className="fixed bottom-4 right-4 z-40 flex flex-wrap items-center justify-end gap-2">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md text-xs">
+          <span
+            className={`inline-flex items-center gap-1 font-bold ${
+              world.isFlipped ? 'text-emerald-700' : 'text-amber-700'
+            }`}
+          >
+            {world.isFlipped ? <Trees className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">
+              {world.isFlipped ? 'ป่าแห่งความร่มเย็น' : 'เกาะชายหาดสวรรค์'}
+            </span>
+          </span>
+          <span className="text-[10px] font-semibold text-[#7D6C5E] bg-[#F5EFE6] px-2 py-0.5 rounded-full">
+            รอบ {lapProgress}/{lapsTarget}
+          </span>
+          <button
+            type="button"
+            onClick={handleDemoFlip}
+            disabled={isFlipping}
+            title="ทดสอบพลิกมุม 2 & 4"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#3B312B] hover:bg-[#52443B] text-white text-[10px] font-bold transition active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3 h-3 ${isFlipping ? 'animate-spin' : ''}`} />
+            พลิกโลก
+          </button>
+        </div>
+
         <button
           type="button"
           onClick={() => setParticlesEnabled((prev) => !prev)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
             particlesEnabled
               ? 'bg-amber-50/90 border-amber-200 text-amber-800'
               : 'bg-white/75 border-white text-[#7D6C5E]'
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span>{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
+          <span className="hidden sm:inline">{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
         </button>
       </div>
 
-      {/* กระดานหลัก 3D ล็อกมุมมอง */}
+      {/* กระดานหลัก 3D พร้อมลูกเต๋าวางบนพื้นกลางกระดาน */}
       {board.length > 0 ? (
         <GameBoard
           board={board}
@@ -379,8 +408,6 @@ export default function App() {
           onSelectTile={setSelectedTile}
           onRoll={handleRoll}
           onOpenAuth={() => setShowAuth(true)}
-          onDemoFlip={handleDemoFlip}
-          isFlipping={isFlipping}
         />
       ) : (
         <div className="z-20 text-sm font-medium text-[#7D6C5E] animate-pulse">

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import CornerCell from './CornerCell';
 import TileCell from './TileCell';
-import CenterArena from './CenterArena';
+import Dice3D from './Dice3D';
 import PlayerToken from './PlayerToken';
 
 export default function GameBoard({
@@ -22,9 +22,7 @@ export default function GameBoard({
   parallax,
   onSelectTile,
   onRoll,
-  onOpenAuth,
-  onDemoFlip,
-  isFlipping
+  onOpenAuth
 }) {
   const boardStyle = {
     '--parallax-x': `${parallax.x}deg`,
@@ -70,6 +68,19 @@ export default function GameBoard({
           );
         })}
 
+        {/* ลูกเต๋า 3D วางบนพื้นกลางกระดานจริง คลิกที่ลูกเต๋าเพื่อทอยได้เลย */}
+        <Dice3D
+          values={dice}
+          rollTick={rollTick}
+          isWaiting={isWaitingRoll}
+          isDouble={lastWasDouble}
+          isRolling={isRolling}
+          currentPlayer={currentPlayer}
+          rules={rules}
+          onRoll={onRoll}
+          onOpenAuth={onOpenAuth}
+        />
+
         {/* ตัวหมาก 3D ตั้งตรงของผู้เล่นทุกคน */}
         {players.map((p) => {
           const pos = visualPositions[p._id] ?? p.position ?? 0;
@@ -89,22 +100,6 @@ export default function GameBoard({
           );
         })}
       </div>
-
-      {/* หน้าจอ COZY POLY ตั้งตรงคมชัดตรงกลางช่องเว้า (พร้อมลูกเต๋า 3D กระโดดเด้ง) */}
-      <CenterArena
-        world={world}
-        rules={rules}
-        dice={dice}
-        rollTick={rollTick}
-        isWaitingRoll={isWaitingRoll}
-        lastWasDouble={lastWasDouble}
-        isRolling={isRolling}
-        currentPlayer={currentPlayer}
-        onRoll={onRoll}
-        onOpenAuth={onOpenAuth}
-        onDemoFlip={onDemoFlip}
-        isFlipping={isFlipping}
-      />
     </div>
   );
 }

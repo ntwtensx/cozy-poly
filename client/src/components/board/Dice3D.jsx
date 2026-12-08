@@ -10,7 +10,7 @@ const PIP_MAP = {
   6: [0, 2, 3, 5, 6, 8]
 };
 
-// มุมหมุนที่ทำให้หน้า 1–6 หันมาด้านหน้าเป๊ะ 100%
+// มุมหมุนให้แต้ม 1-6 หงายขึ้นฟ้า (+Z) บนระนาบพื้นกระดานเป๊ะ 100%
 const FACE_ROTATION = {
   1: { rx: 0, ry: 0 },
   2: { rx: -90, ry: 0 },
@@ -28,7 +28,7 @@ function DieFaceGrid({ value, faceClass }) {
       {Array.from({ length: 9 }).map((_, idx) => (
         <span
           key={idx}
-          className={`w-[7px] h-[7px] rounded-full ${
+          className={`w-[8px] h-[8px] rounded-full ${
             pips.includes(idx)
               ? isRed
                 ? 'bg-[#C95240] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3)]'
@@ -41,9 +41,10 @@ function DieFaceGrid({ value, faceClass }) {
   );
 }
 
-function SingleDie3D({ value, rollTick, isWaiting, index }) {
+function FloorDieCube({ value, rollTick, isWaiting, index }) {
   const spinRef = useRef({ x: 0, y: 0 });
   const [rot, setRot] = useState(() => FACE_ROTATION[value] || FACE_ROTATION[6]);
+  const [yaw, setYaw] = useState(() => (index === 0 ? -12 : 14));
 
   useEffect(() => {
     const base = FACE_ROTATION[value] || FACE_ROTATION[1];
@@ -51,63 +52,71 @@ function SingleDie3D({ value, rollTick, isWaiting, index }) {
       setRot(base);
       return;
     }
-    // สะสมรอบหมุนเพิ่มทุกครั้งที่ทอยเพื่อให้ลูกเต๋าหมุนติ้วกลางอากาศเสมอ
     spinRef.current.x += 2 + (index === 0 ? 1 : 0);
     spinRef.current.y += 2 + (index === 1 ? 1 : 0);
     setRot({
       rx: base.rx + spinRef.current.x * 360,
       ry: base.ry + spinRef.current.y * 360
     });
+    // สุ่มมุมเอียงตอนตกพื้นให้ดูเป็นธรรมชาติทุกตา
+    setYaw(Math.round((Math.random() - 0.5) * 34));
   }, [value, rollTick, index]);
 
-  const driftX = index === 0 ? [0, -10, 4, -2, 0] : [0, 10, -4, 2, 0];
+  const driftX = index === 0 ? [0, -18, 6, -3, 0] : [0, 18, -6, 3, 0];
+  const driftY = index === 0 ? [0, -10, 4, -2, 0] : [0, 10, -4, 2, 0];
 
   return (
-    <div className="relative flex flex-col items-center justify-end h-[74px] w-[58px]">
-      {/* วงคลื่นกระทบพื้นตอนลูกเต๋าตกลงเบาะ */}
+    <div
+      style={{ transformStyle: 'preserve-3d' }}
+      className="relative w-[56px] h-[56px] flex items-center justify-center"
+    >
+      {/* วงคลื่นกระทบพื้นกระดานตอนลูกเต๋าตกลงมา */}
       {rollTick > 0 && (
         <motion.div
           key={`ring-${rollTick}-${index}`}
-          initial={{ scale: 0.3, opacity: 0 }}
-          animate={{ scale: [0.3, 1.55], opacity: [0, 0.55, 0] }}
-          transition={{ duration: 0.45, delay: 0.48, ease: 'easeOut' }}
-          className="pointer-events-none absolute bottom-1 w-11 h-4 rounded-full border-2 border-[#D98A4E]/70"
+          initial={{ scale: 0.45, opacity: 0 }}
+          animate={{ scale: [0.45, 1.9], opacity: [0, 0.65, 0] }}
+          transition={{ duration: 0.46, delay: 0.48, ease: 'easeOut' }}
+          style={{ transform: 'translateZ(1px)' }}
+          className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#D98A4E]/75"
         />
       )}
 
-      {/* เงาใต้ลูกเต๋า (หดเล็กตอนลอยสูง และขยายตอนกระแทกพื้น) */}
+      {/* เงาลูกเต๋าบนพื้นกระดาน (หดจางตอนลอยสูง ขยายเข้มตอนเด้งกระทบพื้น) */}
       <motion.div
         key={`shadow-${rollTick}-${index}-${isWaiting ? 'w' : 'i'}`}
         animate={
           isWaiting
-            ? { scale: [1, 0.78, 1], opacity: [0.32, 0.18, 0.32] }
+            ? { scale: [1, 0.72, 1], opacity: [0.36, 0.16, 0.36] }
             : rollTick > 0
               ? {
-                  scale: [1, 0.38, 1.16, 0.64, 1.06, 0.88, 1],
-                  opacity: [0.34, 0.1, 0.38, 0.18, 0.34, 0.25, 0.34]
+                  scale: [1, 0.35, 1.22, 0.58, 1.08, 0.85, 1],
+                  opacity: [0.38, 0.1, 0.42, 0.18, 0.36, 0.28, 0.38]
                 }
-              : { scale: 1, opacity: 0.32 }
+              : { scale: 1, opacity: 0.38 }
         }
         transition={
           isWaiting
             ? { duration: 0.35, repeat: Infinity }
             : { duration: 0.92, times: [0, 0.28, 0.54, 0.7, 0.83, 0.92, 1] }
         }
-        className="absolute bottom-1 w-11 h-3.5 rounded-full bg-[#4A3828] blur-[3px]"
+        style={{ transform: 'translate(6px, 8px) translateZ(0px)' }}
+        className="pointer-events-none absolute w-[52px] h-[52px] rounded-2xl bg-[#3B2B1E] blur-[7px]"
       />
 
-      {/* ตัวลูกเต๋ากระโดดเด้งขึ้นลง */}
+      {/* ตัวลูกเต๋า 3D กระโดดขึ้นลงตามแนวแกน Z (ลอยเหนือพื้นกระดานจริง!) */}
       <motion.div
         key={`jump-${rollTick}-${index}-${isWaiting ? 'w' : 'i'}`}
         animate={
           isWaiting
-            ? { y: [0, -14, -4, -12, 0], x: [0, -2, 2, 0] }
+            ? { z: [26, 56, 32, 50, 26], x: [0, -3, 3, 0] }
             : rollTick > 0
               ? {
-                  y: [0, -68, 0, -24, 0, -8, 0],
-                  x: driftX
+                  z: [26, 138, 26, 66, 26, 40, 26],
+                  x: driftX,
+                  y: driftY
                 }
-              : { y: 0, x: 0 }
+              : { z: 26, x: 0, y: 0 }
         }
         transition={
           isWaiting
@@ -118,9 +127,14 @@ function SingleDie3D({ value, rollTick, isWaiting, index }) {
                 ease: 'easeInOut'
               }
         }
-        className="dice-scene relative z-10 mb-2"
+        style={{ transformStyle: 'preserve-3d' }}
+        className="relative"
       >
-        <div className="dice-tilt-rig">
+        <motion.div
+          animate={{ rotateZ: yaw }}
+          transition={{ duration: 0.86, ease: [0.16, 1, 0.3, 1] }}
+          style={{ transformStyle: 'preserve-3d' }}
+        >
           <motion.div
             animate={{
               rotateX: isWaiting ? rot.rx + 180 : rot.rx,
@@ -140,35 +154,102 @@ function SingleDie3D({ value, rollTick, isWaiting, index }) {
             <DieFaceGrid value={2} faceClass="dice-face-2" />
             <DieFaceGrid value={5} faceClass="dice-face-5" />
           </motion.div>
-        </div>
+        </motion.div>
       </motion.div>
     </div>
   );
 }
 
-export default function Dice3D({ values = [6, 6], rollTick = 0, isWaiting = false, isDouble = false }) {
-  return (
-    <div className="relative w-full pt-2 pb-1 flex flex-col items-center">
-      {/* ป้ายเบิ้ลเด้งขึ้นมาเมื่อทอยได้แต้มเหมือนกัน */}
-      <AnimatePresence>
-        {rollTick > 0 && isDouble && !isWaiting && (
-          <motion.div
-            key={`double-${rollTick}`}
-            initial={{ opacity: 0, y: 8, scale: 0.6 }}
-            animate={{ opacity: 1, y: -4, scale: 1 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ delay: 0.55, type: 'spring', stiffness: 260, damping: 16 }}
-            className="absolute -top-2 z-20 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#E6A24E] to-[#D97742] text-white text-[10px] font-bold shadow-md border border-white"
-          >
-            ทอยเบิ้ล! คืนเต๋า +1
-          </motion.div>
-        )}
-      </AnimatePresence>
+export default function Dice3D({
+  values = [6, 6],
+  rollTick = 0,
+  isWaiting = false,
+  isDouble = false,
+  isRolling = false,
+  currentPlayer,
+  rules,
+  onRoll,
+  onOpenAuth
+}) {
+  const hasEnergy = (currentPlayer?.rollEnergy || 0) > 0;
+  const canRoll = Boolean(currentPlayer) && hasEnergy && !isRolling;
+  const isClickable = !currentPlayer || canRoll;
 
-      {/* ถาดรองลูกเต๋าสไตล์กำมะหยี่อุ่น */}
-      <div className="relative w-full rounded-2xl bg-gradient-to-b from-[#EFE6D8]/90 to-[#E5D7C3]/95 border border-[#DFD1BC] shadow-inner px-4 pt-1 pb-2 flex items-center justify-center gap-6 overflow-visible">
-        <SingleDie3D value={values[0]} rollTick={rollTick} isWaiting={isWaiting} index={0} />
-        <SingleDie3D value={values[1]} rollTick={rollTick} isWaiting={isWaiting} index={1} />
+  const handleClick = () => {
+    if (!currentPlayer) {
+      onOpenAuth();
+      return;
+    }
+    if (canRoll) {
+      onRoll();
+    }
+  };
+
+  return (
+    <div
+      style={{
+        gridRow: '2 / 11',
+        gridColumn: '2 / 11',
+        transformStyle: 'preserve-3d'
+      }}
+      className="pointer-events-none relative z-30 flex items-center justify-center"
+    >
+      {/* หมุนย้อนเฉพาะแกน Z เพื่อจัดลูกเต๋าวางคู่กันแนวนอนแต่ยังแนบพื้น 3D เอียง 48° */}
+      <div className="floor-dice-plane relative flex flex-col items-center justify-center">
+        {/* ป้ายแจ้งเตือนทอยเบิ้ลลอยเหนือลูกเต๋า */}
+        <AnimatePresence>
+          {rollTick > 0 && isDouble && !isWaiting && (
+            <motion.div
+              key={`double-${rollTick}`}
+              initial={{ opacity: 0, y: 12, scale: 0.6 }}
+              animate={{ opacity: 1, y: -12, scale: 1 }}
+              exit={{ opacity: 0, y: -22 }}
+              transition={{ delay: 0.55, type: 'spring', stiffness: 260, damping: 16 }}
+              style={{ transform: 'translateZ(96px) rotateX(calc(var(--board-tilt-x) * -1))' }}
+              className="pointer-events-none absolute -top-10 z-40 px-3 py-1 rounded-full bg-gradient-to-r from-[#E6A24E] to-[#D97742] text-white text-[11px] font-bold shadow-lg border border-white whitespace-nowrap"
+            >
+              ทอยเบิ้ล! คืนเต๋า +1
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* พื้นที่คลิกที่ตัวลูกเต๋าโดยตรง */}
+        <button
+          type="button"
+          onClick={handleClick}
+          disabled={!isClickable}
+          aria-label={currentPlayer ? 'คลิกลูกเต๋าเพื่อทอย' : 'คลิกลูกเต๋าเพื่อเข้าเมือง'}
+          className={`floor-dice-btn pointer-events-auto relative px-7 py-6 rounded-full flex items-center justify-center gap-7 focus:outline-none group ${
+            isClickable ? 'cursor-pointer' : 'cursor-not-allowed'
+          }`}
+        >
+          {/* แสงวงแหวนอ่อนๆ บนพื้นรอบลูกเต๋า (บอกใบ้ว่าคลิกทอยได้โดยไม่เป็นกรอบการ์ด) */}
+          <div
+            style={{ transform: 'translateZ(-1px)' }}
+            className={`pointer-events-none absolute inset-1 rounded-full transition-all duration-300 ${
+              isClickable
+                ? 'dice-ready-halo bg-[radial-gradient(circle,rgba(242,193,78,0.28)_0%,rgba(242,193,78,0)_72%)] group-hover:bg-[radial-gradient(circle,rgba(217,138,78,0.42)_0%,rgba(217,138,78,0)_72%)]'
+                : 'bg-[radial-gradient(circle,rgba(120,104,88,0.14)_0%,rgba(120,104,88,0)_70%)]'
+            }`}
+          />
+
+          <FloorDieCube value={values[0]} rollTick={rollTick} isWaiting={isWaiting} index={0} />
+          <FloorDieCube value={values[1]} rollTick={rollTick} isWaiting={isWaiting} index={1} />
+        </button>
+
+        {/* ข้อความบอกใบ้บางๆ บนพื้นใต้ลูกเต๋า (ไม่มีกรอบการ์ด) */}
+        <div
+          style={{ transform: 'translateZ(2px)' }}
+          className="pointer-events-none mt-1 text-[11px] font-bold tracking-wide text-[#5B4D42]/80 drop-shadow-[0_1px_2px_rgba(255,255,255,0.95)] whitespace-nowrap"
+        >
+          {!currentPlayer
+            ? 'คลิกลูกเต๋าเพื่อเข้าเมือง'
+            : isRolling
+              ? 'กำลังทอยและเดินหมาก...'
+              : hasEnergy
+                ? `คลิกลูกเต๋าเพื่อทอย • เหลือ ${currentPlayer.rollEnergy}/${rules?.maxRollEnergy || 10}`
+                : 'รอรีเจนลูกเต๋า...'}
+        </div>
       </div>
     </div>
   );
