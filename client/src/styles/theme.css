@@ -3,7 +3,6 @@
 @tailwind utilities;
 
 :root {
-  /* ล็อกมุมมอง 3D พอดีตาเหมือนกันทุกคน */
   --board-tilt-x: 48deg;
   --board-rotate-z: 45deg;
   --board-offset-y: 24px;
@@ -34,7 +33,6 @@
   transition: transform 0.25s ease-out;
 }
 
-/* เงาวงแหวนเว้ากลางทอดลงฉากหลัง */
 .board-shadow-ring {
   grid-row: 1 / 12;
   grid-column: 1 / 12;
@@ -45,7 +43,6 @@
   transform: translateZ(-48px) translate(16px, 24px);
 }
 
-/* ช่องเดินเนื้อเซรามิกอุ่น ยกสันหนา 3D */
 .tile-3d {
   transform-style: preserve-3d;
   border-radius: 11px;
@@ -58,6 +55,10 @@
     8px 8px 0 #aa967b,
     14px 18px 22px rgba(64, 46, 30, 0.22);
   transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
+}
+
+.tile-owned {
+  border-width: 2px;
 }
 
 .tile-landmark {
@@ -82,7 +83,6 @@
     22px 30px 36px rgba(64, 46, 30, 0.30);
 }
 
-/* ตั้งป้ายและตัวหมากให้ตั้งตรงหันหน้าหาผู้เล่น */
 .billboard-upright {
   transform:
     rotateZ(calc(var(--board-rotate-z) * -1))
@@ -104,7 +104,7 @@
 }
 
 /* ==========================================
-   REAL 3D FLOOR DICE (แชร์แกน 3D เดียวกับพื้นกระดาน)
+   REAL 3D FLOOR DICE
 ========================================== */
 .floor-dice-plane {
   transform-style: preserve-3d;
@@ -152,7 +152,6 @@
   -webkit-backface-visibility: hidden;
 }
 
-/* ครึ่งความยาวของลูกบาศก์ 52px = 26px */
 .dice-face-1 { transform: rotateY(0deg) translateZ(26px); }
 .dice-face-6 { transform: rotateY(180deg) translateZ(26px); }
 .dice-face-3 { transform: rotateY(90deg) translateZ(26px); }
@@ -169,9 +168,16 @@
   animation: diceHaloPulse 2.6s ease-in-out infinite;
 }
 
+.building-scale-root {
+  transform-origin: center center;
+}
+
 @media (max-width: 768px) {
   :root {
     --board-size: min(60vw, 48vh);
     --board-offset-y: 18px;
+  }
+  .building-scale-root {
+    transform: scale3d(0.74, 0.74, 0.74);
   }
 }

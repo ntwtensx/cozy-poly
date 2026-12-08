@@ -41,7 +41,6 @@ export default function GameBoard({
 
   return (
     <div className="board-stage relative z-20 w-full h-full flex items-center justify-center">
-      {/* วงแหวนกระดาน 3D ล็อกมุมมองพอดีตาทุกคน */}
       <div style={boardStyle} className="board-ring relative">
         <div className="board-shadow-ring" />
 
@@ -68,7 +67,6 @@ export default function GameBoard({
           );
         })}
 
-        {/* ลูกเต๋า 3D วางบนพื้นกลางกระดานจริง คลิกที่ลูกเต๋าเพื่อทอยได้เลย */}
         <Dice3D
           values={dice}
           rollTick={rollTick}
@@ -81,7 +79,6 @@ export default function GameBoard({
           onOpenAuth={onOpenAuth}
         />
 
-        {/* ตัวหมาก 3D ตั้งตรงของผู้เล่นทุกคน */}
         {players.map((p) => {
           const pos = visualPositions[p._id] ?? p.position ?? 0;
           const group = tileGroups[pos] || [p._id];
@@ -91,6 +88,8 @@ export default function GameBoard({
               key={p._id}
               player={p}
               tileIndex={pos}
+              standingTileMeta={board[pos]}
+              standingTileState={tileStateMap[pos]}
               hopTick={hopTicks[p._id] || 0}
               isMe={currentPlayer?._id === p._id}
               isBonking={Boolean(bonkingMap[p._id])}

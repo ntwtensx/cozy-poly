@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { getBuildingHeightPx } from './TileBuilding3D';
 
-// คำนวณจุดกึ่งกลางช่องเป็น % บนกริด 11x11 (มุม 1.48fr, ช่องกลาง 1fr x 9 รวม 11.96)
 function getTrackPercent(index) {
   const total = 11.96;
   const toPercent = (pos) => {
@@ -31,6 +31,8 @@ function getTrackPercent(index) {
 export default function PlayerToken({
   player,
   tileIndex,
+  standingTileMeta,
+  standingTileState,
   hopTick,
   isMe,
   isBonking,
@@ -39,7 +41,6 @@ export default function PlayerToken({
 }) {
   const base = getTrackPercent(tileIndex);
 
-  // กระจายตำแหน่งเล็กน้อยเมื่อยืนรวมกันที่จุดเริ่มต้น (#0)
   let offsetX = 0;
   let offsetY = 0;
   if (stackTotal > 1) {
@@ -47,6 +48,19 @@ export default function PlayerToken({
     offsetX = Math.cos(angle) * 2.1;
     offsetY = Math.sin(angle) * 2.1;
   }
+
+  // ถ้ายืนอยู่บนช่องที่มีบ้านหรือแลนด์มาร์ก 3D ขยับตัวหมากมายืนด้านหน้าอาคารและยก Z พ้นหลังคา
+  const hasBuilding = Boolean(standingTileState?.ownerName) && (standingTileState?.tier || 0) > 0;
+  const buildingHeight = hasBuilding
+    ? getBuildingHeightPx(standingTileMeta?.type, standingTileState?.tier)
+    : 0;
+
+  if (hasBuilding && stackTotal === 1) {
+    offsetX += 1.45;
+    offsetY += 1.45;
+  }
+
+  const tokenZ = hasBuilding ? Math.max(28, buildingHeight + 14) : 22;
 
   return (
     <motion.div
@@ -63,14 +77,13 @@ export default function PlayerToken({
       }}
       style={{
         position: 'absolute',
-        transform: 'translate(-50%, -50%) translateZ(22px)',
+        transform: `translate(-50%, -50%) translateZ(${tokenZ}px)`,
         transformStyle: 'preserve-3d',
-        zIndex: isMe ? 55 : 45
+        zIndex: isMe ? 65 : 55
       }}
       className="pointer-events-none"
     >
       <div className="billboard-upright relative flex flex-col items-center">
-        {/* ป้ายแจ้งเตือนตอนชนแล้วดีดกลับ */}
         {isBonking && (
           <motion.div
             initial={{ opacity: 0, y: 8, scale: 0.6 }}
@@ -82,7 +95,6 @@ export default function PlayerToken({
           </motion.div>
         )}
 
-        {/* ตัวหมากกระโดดขึ้นลงตามจังหวะ hopTick */}
         <motion.div
           key={`${player._id}-${hopTick}-${isBonking ? 'bonk' : 'ok'}`}
           initial={{ y: 0, scale: 1 }}
@@ -96,7 +108,6 @@ export default function PlayerToken({
           transition={{ duration: isBonking ? 0.42 : 0.22, ease: 'easeOut' }}
           className="relative flex flex-col items-center -translate-y-4"
         >
-          {/* ป้ายชื่อเล็กบนหัว */}
           <span
             className={`mb-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap shadow-sm border ${
               isMe
@@ -107,7 +118,6 @@ export default function PlayerToken({
             {player.username}
           </span>
 
-          {/* หัวหมากวงกลม 3D */}
           <div
             style={{
               backgroundColor: player.avatarColor,
@@ -120,14 +130,12 @@ export default function PlayerToken({
             <span>{player.avatarEmoji}</span>
           </div>
 
-          {/* ฐานหมากทรงหยดน้ำชี้ลงช่อง */}
           <div
             style={{ backgroundColor: player.avatarColor }}
             className="w-2.5 h-2.5 rotate-45 -mt-1.5 rounded-xs border-r border-b border-white/70"
           />
         </motion.div>
 
-        {/* เงาใต้ตัวหมากบนพื้นช่อง */}
         <div className="w-6 h-2 rounded-full bg-black/25 blur-[2px] -mt-3.5" />
       </div>
     </motion.div>
