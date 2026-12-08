@@ -3,13 +3,13 @@
 @tailwind utilities;
 
 :root {
+  /* ล็อกมุมมอง 3D พอดีตาเหมือนกันทุกคน (แก้จุดเดียวคุมทั้งกระดาน) */
   --board-tilt-x: 48deg;
   --board-rotate-z: 45deg;
-  --board-scale: 1;
+  --board-offset-y: 26px;
   --parallax-x: 0deg;
   --parallax-y: 0deg;
-  --board-size: min(49vw, 66vh);
-  --board-size-flat: min(86vw, 78vh);
+  --board-size: min(46vw, 62vh);
 }
 
 .board-stage {
@@ -27,20 +27,14 @@
   transform-style: preserve-3d;
   background: transparent;
   transform:
-    scale(var(--board-scale))
+    translateY(var(--board-offset-y))
     rotateX(calc(var(--board-tilt-x) + var(--parallax-y)))
     rotateY(var(--parallax-x))
     rotateZ(var(--board-rotate-z));
-  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), width 0.55s ease, height 0.55s ease;
+  transition: transform 0.25s ease-out;
 }
 
-.board-ring.is-flat {
-  width: var(--board-size-flat);
-  height: var(--board-size-flat);
-  gap: 5px;
-}
-
-/* เงาวงแหวนเว้ากลางทอดลงฉากหลัง เพื่อให้เห็นชัดว่ากระดานลอยตัว */
+/* เงาวงแหวนเว้ากลางทอดลงฉากหลัง */
 .board-shadow-ring {
   grid-row: 1 / 12;
   grid-column: 1 / 12;
@@ -49,11 +43,6 @@
   border: 42px solid rgba(74, 54, 38, 0.18);
   filter: blur(18px);
   transform: translateZ(-48px) translate(16px, 24px);
-  transition: opacity 0.5s ease;
-}
-
-.board-ring.is-flat .board-shadow-ring {
-  opacity: 0;
 }
 
 /* ช่องเดินเนื้อเซรามิกอุ่น ยกสันหนา 3D */
@@ -71,7 +60,6 @@
   transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
 }
 
-/* ช่องแลนด์มาร์กยกแท่นสูงขึ้นพิเศษ */
 .tile-landmark {
   transform: translateZ(6px);
   box-shadow:
@@ -81,12 +69,6 @@
     6px 6px 0 #c2a06b,
     9px 9px 0 #ad8a55,
     18px 24px 28px rgba(72, 50, 26, 0.28);
-}
-
-.board-ring.is-flat .tile-3d,
-.board-ring.is-flat .tile-landmark {
-  transform: none;
-  box-shadow: 0 3px 10px rgba(68, 52, 36, 0.12);
 }
 
 .tile-3d:hover {
@@ -100,16 +82,12 @@
     22px 30px 36px rgba(64, 46, 30, 0.30);
 }
 
-.board-ring.is-flat .tile-3d:hover {
-  transform: translateY(-3px) scale(1.04);
-}
-
-/* ตั้งป้ายและไอคอนให้ตั้งฉากหันหน้าหาผู้เล่นตามมุมกล้องปัจจุบันอัตโนมัติ */
+/* ตั้งป้ายและตัวหมากให้ตั้งตรงหันหน้าหาผู้เล่น */
 .billboard-upright {
-  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
   transform:
     rotateZ(calc(var(--board-rotate-z) * -1))
     rotateX(calc(var(--board-tilt-x) * -1));
+  transform-style: preserve-3d;
 }
 
 .flip-card-inner {
@@ -125,17 +103,67 @@
   transform: rotateY(180deg);
 }
 
+/* ==========================================
+   REAL 3D CUBE DICE (6 FACES)
+========================================== */
+.dice-scene {
+  perspective: 560px;
+}
+
+.dice-tilt-rig {
+  width: 44px;
+  height: 44px;
+  transform-style: preserve-3d;
+  transform: rotateX(-16deg) rotateY(14deg);
+}
+
+.dice-cube {
+  width: 44px;
+  height: 44px;
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #FFFFFF 0%, #F4E9D8 100%);
+  border: 1.5px solid #E3D3BC;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 5px rgba(176, 152, 122, 0.25);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 6px;
+  gap: 2px;
+  place-items: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.dice-face-1 { transform: rotateY(0deg) translateZ(22px); }
+.dice-face-6 { transform: rotateY(180deg) translateZ(22px); }
+.dice-face-3 { transform: rotateY(90deg) translateZ(22px); }
+.dice-face-4 { transform: rotateY(-90deg) translateZ(22px); }
+.dice-face-2 { transform: rotateX(90deg) translateZ(22px); }
+.dice-face-5 { transform: rotateX(-90deg) translateZ(22px); }
+
 @keyframes cozyFloat {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-7px); }
+  50% { transform: translateY(-5px); }
 }
 
 .animate-cozy-float {
-  animation: cozyFloat 4.8s ease-in-out infinite;
+  animation: cozyFloat 4.6s ease-in-out infinite;
 }
 
 @media (max-width: 768px) {
   :root {
-    --board-size: min(64vw, 54vh);
+    --board-size: min(60vw, 48vh);
+    --board-offset-y: 18px;
   }
 }

@@ -4,12 +4,6 @@ import TileCell from './TileCell';
 import CenterArena from './CenterArena';
 import PlayerToken from './PlayerToken';
 
-const CAMERA_PRESETS = {
-  iso: { tiltX: '48deg', rotateZ: '45deg', scale: 1 },
-  cinematic: { tiltX: '58deg', rotateZ: '45deg', scale: 1.07 },
-  flat: { tiltX: '0deg', rotateZ: '0deg', scale: 1 }
-};
-
 export default function GameBoard({
   board,
   tileStateMap,
@@ -21,8 +15,10 @@ export default function GameBoard({
   bonkingMap,
   currentPlayer,
   dice,
+  rollTick,
+  isWaitingRoll,
+  lastWasDouble,
   isRolling,
-  cameraMode,
   parallax,
   onSelectTile,
   onRoll,
@@ -30,18 +26,11 @@ export default function GameBoard({
   onDemoFlip,
   isFlipping
 }) {
-  const preset = CAMERA_PRESETS[cameraMode] || CAMERA_PRESETS.iso;
-  const isFlat = cameraMode === 'flat';
-
   const boardStyle = {
-    '--board-tilt-x': preset.tiltX,
-    '--board-rotate-z': preset.rotateZ,
-    '--board-scale': preset.scale,
-    '--parallax-x': isFlat ? '0deg' : `${parallax.x}deg`,
-    '--parallax-y': isFlat ? '0deg' : `${parallax.y}deg`
+    '--parallax-x': `${parallax.x}deg`,
+    '--parallax-y': `${parallax.y}deg`
   };
 
-  // คำนวณการจัดกลุ่มเฉพาะคนที่ยืนช่องเดียวกัน (เช่น ช่อง 0)
   const tileGroups = useMemo(() => {
     const groups = {};
     players.forEach((p) => {
@@ -54,14 +43,10 @@ export default function GameBoard({
 
   return (
     <div className="board-stage relative z-20 w-full h-full flex items-center justify-center">
-      <div
-        style={boardStyle}
-        className={`board-ring relative ${isFlat ? 'is-flat' : 'is-iso'}`}
-      >
-        {/* ชั้นเงาวงแหวนลอยตัว */}
+      {/* วงแหวนกระดาน 3D ล็อกมุมมองพอดีตาทุกคน */}
+      <div style={boardStyle} className="board-ring relative">
         <div className="board-shadow-ring" />
 
-        {/* ช่องเดิน 40 ช่องรอบนอก */}
         {board.map((tile) => {
           const isCorner = tile.type.startsWith('corner_');
           if (isCorner) {
@@ -70,6 +55,7 @@ export default function GameBoard({
                 key={tile.index}
                 tile={tile}
                 isFlipped={world.isFlipped}
+                jackpotPot={world.jackpotPot}
                 onSelect={onSelectTile}
               />
             );
@@ -83,19 +69,6 @@ export default function GameBoard({
             />
           );
         })}
-
-        {/* แท่นลูกเต๋าและสถานะโลกตรงกลางช่องเว้า */}
-        <CenterArena
-          world={world}
-          rules={rules}
-          dice={dice}
-          isRolling={isRolling}
-          currentPlayer={currentPlayer}
-          onRoll={onRoll}
-          onOpenAuth={onOpenAuth}
-          onDemoFlip={onDemoFlip}
-          isFlipping={isFlipping}
-        />
 
         {/* ตัวหมาก 3D ตั้งตรงของผู้เล่นทุกคน */}
         {players.map((p) => {
@@ -116,6 +89,22 @@ export default function GameBoard({
           );
         })}
       </div>
+
+      {/* หน้าจอ COZY POLY ตั้งตรงคมชัดตรงกลางช่องเว้า (พร้อมลูกเต๋า 3D กระโดดเด้ง) */}
+      <CenterArena
+        world={world}
+        rules={rules}
+        dice={dice}
+        rollTick={rollTick}
+        isWaitingRoll={isWaitingRoll}
+        lastWasDouble={lastWasDouble}
+        isRolling={isRolling}
+        currentPlayer={currentPlayer}
+        onRoll={onRoll}
+        onOpenAuth={onOpenAuth}
+        onDemoFlip={onDemoFlip}
+        isFlipping={isFlipping}
+      />
     </div>
   );
 }

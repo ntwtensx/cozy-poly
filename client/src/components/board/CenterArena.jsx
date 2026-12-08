@@ -1,48 +1,14 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Dices, RefreshCw, Sparkles, UserPlus } from 'lucide-react';
-
-const PIP_MAP = {
-  1: [4],
-  2: [0, 8],
-  3: [0, 4, 8],
-  4: [0, 2, 6, 8],
-  5: [0, 2, 4, 6, 8],
-  6: [0, 2, 3, 5, 6, 8]
-};
-
-function DieFace({ value, isRolling }) {
-  const pips = PIP_MAP[value] || PIP_MAP[1];
-  return (
-    <motion.div
-      animate={
-        isRolling
-          ? { rotate: [0, -18, 22, -14, 10, 0], scale: [1, 1.12, 0.94, 1.08, 1] }
-          : { rotate: 0, scale: 1 }
-      }
-      transition={{ duration: 0.45, repeat: isRolling ? Infinity : 0 }}
-      className="w-11 h-11 rounded-2xl bg-gradient-to-br from-white to-[#F3E9DA] border-2 border-white shadow-[0_6px_0_#D8C9B4,0_10px_18px_rgba(64,46,30,0.2)] p-2 grid grid-cols-3 grid-rows-3 gap-0.5 place-items-center"
-    >
-      {Array.from({ length: 9 }).map((_, idx) => (
-        <span
-          key={idx}
-          className={`w-2 h-2 rounded-full transition-opacity ${
-            pips.includes(idx)
-              ? value === 1
-                ? 'bg-[#C95B49] opacity-100'
-                : 'bg-[#3B312B] opacity-100'
-              : 'opacity-0'
-          }`}
-        />
-      ))}
-    </motion.div>
-  );
-}
+import { Dices, RefreshCw, Sparkles, Trees, Sun, UserPlus } from 'lucide-react';
+import Dice3D from './Dice3D';
 
 export default function CenterArena({
   world,
   rules,
   dice,
+  rollTick,
+  isWaitingRoll,
+  lastWasDouble,
   isRolling,
   currentPlayer,
   onRoll,
@@ -55,85 +21,99 @@ export default function CenterArena({
   const canRoll = Boolean(currentPlayer) && (currentPlayer.rollEnergy || 0) > 0 && !isRolling;
 
   return (
-    <div
-      style={{ gridRow: '2 / 11', gridColumn: '2 / 11' }}
-      className="pointer-events-none relative z-20 flex items-center justify-center"
-    >
-      <div className="billboard-upright pointer-events-auto">
-        <div className="animate-cozy-float w-[240px] sm:w-[270px] flex flex-col items-center justify-center px-5 py-4 rounded-[30px] bg-white/65 backdrop-blur-md border border-white/90 shadow-[0_20px_44px_rgba(64,48,32,0.16)] text-center">
-          {/* หัวข้อ + กองกลาง */}
-          <div className="w-full flex items-center justify-between text-[10px] font-semibold text-[#8C7A6B]">
-            <span className="inline-flex items-center gap-1 uppercase tracking-wider">
-              <Sparkles className="w-3 h-3 text-[#D49A2A]" />
-              Cozy Poly
-            </span>
+    <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
+      <div className="pointer-events-auto translate-y-2 scale-[0.88] sm:scale-100">
+        <div className="animate-cozy-float relative w-[268px] sm:w-[292px] rounded-[28px] bg-[#FFFDF9]/92 backdrop-blur-xl border-2 border-white shadow-[0_24px_55px_rgba(59,49,43,0.22),0_0_0_1px_rgba(218,203,182,0.55)] overflow-visible">
+          {/* แถบหัวหน้าจอ Smart Screen */}
+          <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between border-b border-[#EFE7DB]">
+            <div className="flex items-center gap-1.5">
+              <span className="w-6 h-6 rounded-xl bg-gradient-to-br from-[#E6A24E] to-[#C96F4B] text-white flex items-center justify-center shadow-sm">
+                <Sparkles className="w-3.5 h-3.5" />
+              </span>
+              <div className="leading-none">
+                <div className="text-xs font-extrabold tracking-wide text-[#3B312B]">
+                  COZY POLY
+                </div>
+                <div className="text-[9px] font-medium text-[#8C7A6B] mt-0.5">
+                  Endless Live Board
+                </div>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={onDemoFlip}
               disabled={isFlipping}
               title="ทดสอบพลิกมุม 2 & 4"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/80 hover:bg-white text-[#6E5D50] border border-[#E8DEC8] transition"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7F1E8] hover:bg-[#EFE5D6] text-[#5B4D42] text-[10px] font-bold border border-[#E6DAC8] transition active:scale-95"
             >
-              <RefreshCw className={`w-2.5 h-2.5 ${isFlipping ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3 h-3 ${isFlipping ? 'animate-spin' : ''}`} />
               พลิกโลก
             </button>
           </div>
 
-          <h2 className="text-lg sm:text-xl font-bold text-[#3B312B] mt-1">
-            กองกลาง {Number(world.jackpotPot || 0).toLocaleString()} ฿
-          </h2>
+          {/* เนื้อหาหน้าจอ: สถานะโลก + ถาดลูกเต๋า 3D กระโดดเด้ง + ปุ่มทอย */}
+          <div className="px-4 pt-3 pb-4 flex flex-col items-center gap-2.5">
+            {/* แถบสถานะโหมดโลกและเกจสะสมรอบ */}
+            <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl bg-[#F8F3EB] border border-[#EDE3D4]">
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                  world.isFlipped ? 'text-emerald-700' : 'text-amber-700'
+                }`}
+              >
+                {world.isFlipped ? (
+                  <Trees className="w-3.5 h-3.5" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5" />
+                )}
+                {world.isFlipped ? 'โหมดป่าแห่งความร่มเย็น' : 'โหมดเกาะชายหาดสวรรค์'}
+              </span>
+              <span className="text-[10px] font-bold text-[#7D6C5E] bg-white px-2 py-0.5 rounded-full border border-[#EAE0D2]">
+                รอบ {lapProgress}/{lapsTarget}
+              </span>
+            </div>
 
-          {/* สถานะโลก + เกจรอบพลิกโลก */}
-          <div className="mt-1 flex items-center gap-1.5">
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-                world.isFlipped
-                  ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50/90 text-amber-700 border-amber-200'
-              }`}
-            >
-              {world.isFlipped ? 'โหมดป่าแห่งความร่มเย็น' : 'โหมดเกาะชายหาดสวรรค์'}
-            </span>
-            <span className="text-[10px] font-medium text-[#7D6C5E]">
-              รอบพลิก {lapProgress}/{lapsTarget}
-            </span>
+            {/* เวทีลูกเต๋า 3D ของจริงกระโดดหมุนเด้ง */}
+            <Dice3D
+              values={dice}
+              rollTick={rollTick}
+              isWaiting={isWaitingRoll}
+              isDouble={lastWasDouble}
+            />
+
+            {/* ปุ่มกดทอยลูกเต๋า / เข้าเมือง */}
+            {currentPlayer ? (
+              <button
+                type="button"
+                onClick={onRoll}
+                disabled={!canRoll}
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold shadow-md transition active:scale-95 ${
+                  canRoll
+                    ? 'bg-gradient-to-r from-[#D98A4E] to-[#C96F4B] hover:brightness-105 text-white shadow-[0_6px_16px_rgba(201,111,75,0.34)]'
+                    : 'bg-[#DDD3C5] text-[#7D6C5E] cursor-not-allowed'
+                }`}
+              >
+                <Dices className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
+                {isRolling
+                  ? 'กำลังทอยและเดินหมาก...'
+                  : currentPlayer.rollEnergy > 0
+                    ? `ทอยลูกเต๋า (${currentPlayer.rollEnergy}/${rules?.maxRollEnergy || 10})`
+                    : 'รอรีเจนลูกเต๋า...'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#3B312B] hover:bg-[#52443B] text-white text-xs sm:text-sm font-bold shadow-md transition active:scale-95"
+              >
+                <UserPlus className="w-4 h-4" />
+                สร้างตัวละคร / เข้าเมือง
+              </button>
+            )}
           </div>
 
-          {/* ลูกเต๋า 2 ลูก */}
-          <div className="flex items-center justify-center gap-3.5 my-3.5">
-            <DieFace value={dice[0]} isRolling={isRolling} />
-            <DieFace value={dice[1]} isRolling={isRolling} />
-          </div>
-
-          {/* ปุ่มทอยลูกเต๋า หรือ ปุ่มเข้าเมือง */}
-          {currentPlayer ? (
-            <button
-              type="button"
-              onClick={onRoll}
-              disabled={!canRoll}
-              className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold shadow-md transition active:scale-95 ${
-                canRoll
-                  ? 'bg-gradient-to-r from-[#D98A4E] to-[#C96F4B] hover:brightness-105 text-white'
-                  : 'bg-[#D8CEC0] text-[#7D6C5E] cursor-not-allowed'
-              }`}
-            >
-              <Dices className={`w-4 h-4 ${isRolling ? 'animate-spin' : ''}`} />
-              {isRolling
-                ? 'กำลังทอยและเดินหมาก...'
-                : currentPlayer.rollEnergy > 0
-                  ? `ทอยลูกเต๋า (${currentPlayer.rollEnergy}/${rules?.maxRollEnergy || 10})`
-                  : 'พลังงานหมด รอรีเจนเต๋า'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#3B312B] hover:bg-[#52443B] text-white text-xs font-bold shadow-md transition active:scale-95"
-            >
-              <UserPlus className="w-4 h-4" />
-              สร้างตัวละคร / เข้าเมือง
-            </button>
-          )}
+          {/* ฐานขาตั้งเรืองแสงด้านล่างหน้าจอ เชื่อมสายตากับช่องเว้า 3D */}
+          <div className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 w-24 h-2 rounded-full bg-[#3B312B]/20 blur-[4px]" />
         </div>
       </div>
     </div>

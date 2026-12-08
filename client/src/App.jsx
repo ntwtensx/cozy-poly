@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Box, Eye, Sparkles, Square, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import GameBoard from './components/board/GameBoard';
 import AtmosphereCanvas from './components/vfx/AtmosphereCanvas';
 import PlayerHud from './components/hud/PlayerHud';
@@ -27,14 +27,17 @@ export default function App() {
   const [onlineUsers, setOnlineUsers] = useState(1);
 
   const [dice, setDice] = useState([6, 6]);
+  const [rollTick, setRollTick] = useState(0);
+  const [isWaitingRoll, setIsWaitingRoll] = useState(false);
+  const [lastWasDouble, setLastWasDouble] = useState(false);
   const [isRolling, setIsRolling] = useState(false);
+
   const [visualPositions, setVisualPositions] = useState({});
   const [hopTicks, setHopTicks] = useState({});
   const [bonkingMap, setBonkingMap] = useState({});
   const [banner, setBanner] = useState(null);
   const [activeEventCard, setActiveEventCard] = useState(null);
 
-  const [cameraMode, setCameraMode] = useState('iso');
   const [particlesEnabled, setParticlesEnabled] = useState(true);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [selectedTile, setSelectedTile] = useState(null);
@@ -80,10 +83,18 @@ export default function App() {
     const actorId = rollEvent.actorId;
     const isMyRoll = currentPlayerRef.current?._id === actorId;
 
-    if (isMyRoll) setIsRolling(true);
-    setDice(rollEvent.dice);
+    if (isMyRoll) {
+      setIsWaitingRoll(false);
+      setIsRolling(true);
+    }
 
-    // 1. เดินทีละช่องตาม path
+    // 1. ยิงอนิเมชั่นลูกเต๋า 3D กระโดด-หมุน-เด้งลงพื้นก่อนเริ่มเดินหมาก
+    setDice(rollEvent.dice);
+    setLastWasDouble(Boolean(rollEvent.isDouble));
+    setRollTick((prev) => prev + 1);
+    await wait(960);
+
+    // 2. เดินตัวหมากทีละช่องตาม path
     for (let i = 0; i < rollEvent.path.length; i += 1) {
       const stepTile = rollEvent.path[i];
       setVisualPositions((prev) => ({ ...prev, [actorId]: stepTile }));
@@ -91,7 +102,7 @@ export default function App() {
       await wait(185);
     }
 
-    // 2. จัดการชนดีดกลับ / วาร์ป / อีเวนต์
+    // 3. จัดการชนดีดกลับ / วาร์ป / อีเวนต์
     if (rollEvent.collided) {
       setBonkingMap((prev) => ({ ...prev, [actorId]: true }));
       showBanner(rollEvent.headline, rollEvent.detail, 'bonk');
@@ -121,7 +132,6 @@ export default function App() {
     if (affectedPlayers?.length) mergePlayers(affectedPlayers);
     if (log) setLogs((prev) => [log, ...prev].slice(0, 35));
 
-    // แสดงการ์ดอีเวนต์/คำพิพากษาศาลแบบเต็มสำหรับผู้ที่กดทอยรอบนี้
     if (isMyRoll && rollEvent.eventCard) {
       setActiveEventCard(rollEvent.eventCard);
     }
@@ -209,7 +219,7 @@ export default function App() {
     setVisualPositions((prev) => ({ ...prev, [player._id]: player.position || 0 }));
     mergePlayers([player]);
     setShowAuth(false);
-    showBanner(`ยินดีต้อนรับ ${player.username}!`, 'กดทอยลูกเต๋าตรงกลางกระดานเพื่อเริ่มเดินได้เลย');
+    showBanner(`ยินดีต้อนรับ ${player.username}!`, 'กดทอยลูกเต๋า 3D ตรงหน้าจอกลางเพื่อเริ่มเดินได้เลย');
   };
 
   const handleLogout = () => {
@@ -222,6 +232,7 @@ export default function App() {
     if (!currentPlayer || isRolling) return;
     setActiveEventCard(null);
     setIsRolling(true);
+    setIsWaitingRoll(true);
     try {
       const res = await fetch('/api/game/roll', {
         method: 'POST',
@@ -230,10 +241,12 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) {
+        setIsWaitingRoll(false);
         setIsRolling(false);
         showBanner('ยังทอยไม่ได้ตอนนี้', data.error || 'เกิดข้อผิดพลาด', 'bonk');
       }
     } catch {
+      setIsWaitingRoll(false);
       setIsRolling(false);
       showBanner('เชื่อมต่อขัดข้อง', 'กรุณาลองกดทอยใหม่อีกครั้ง', 'bonk');
     }
@@ -249,12 +262,11 @@ export default function App() {
   };
 
   const handleMouseMove = (e) => {
-    if (cameraMode === 'flat') return;
     const nx = (e.clientX / window.innerWidth - 0.5) * 2;
     const ny = (e.clientY / window.innerHeight - 0.5) * 2;
     setParallax({
-      x: Number((nx * 3.0).toFixed(2)),
-      y: Number((-ny * 2.2).toFixed(2))
+      x: Number((nx * 2.2).toFixed(2)),
+      y: Number((-ny * 1.6).toFixed(2))
     });
   };
 
@@ -300,14 +312,14 @@ export default function App() {
             initial={{ opacity: 0, y: -24, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -16, scale: 0.95 }}
-            className={`fixed top-4 z-50 max-w-md px-5 py-2.5 rounded-2xl backdrop-blur-md border shadow-xl text-center pointer-events-none ${
+            className={`fixed top-3 z-50 max-w-md px-5 py-2 rounded-2xl backdrop-blur-md border shadow-xl text-center pointer-events-none ${
               banner.tone === 'bonk'
                 ? 'bg-rose-50/95 border-rose-200 text-rose-900'
                 : banner.tone === 'warp'
                   ? 'bg-indigo-50/95 border-indigo-200 text-indigo-900'
                   : banner.tone === 'flip'
                     ? 'bg-emerald-50/95 border-emerald-200 text-emerald-900'
-                    : 'bg-white/92 border-white text-[#3B312B]'
+                    : 'bg-white/94 border-white text-[#3B312B]'
             }`}
           >
             <div className="text-xs font-bold">{banner.headline}</div>
@@ -330,45 +342,23 @@ export default function App() {
         onRegenReached={() => refreshMe()}
       />
 
-      {/* แผงสลับมุมกล้องและละอองแสง (มุมขวาล่าง) */}
-      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+      {/* มุมขวาล่าง: เหลือเฉพาะปุ่มเปิด/ปิดละอองแสงหิ่งห้อย (มุมมอง 3D ล็อกถาวรแล้ว) */}
+      <div className="fixed bottom-4 right-4 z-40">
         <button
           type="button"
           onClick={() => setParticlesEnabled((prev) => !prev)}
-          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl backdrop-blur-md border shadow-md text-xs font-semibold transition active:scale-95 ${
             particlesEnabled
               ? 'bg-amber-50/90 border-amber-200 text-amber-800'
               : 'bg-white/75 border-white text-[#7D6C5E]'
           }`}
         >
           <Sparkles className="w-4 h-4" />
-          <span className="hidden sm:inline">{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
+          <span>{particlesEnabled ? 'หิ่งห้อย: เปิด' : 'หิ่งห้อย: ปิด'}</span>
         </button>
-
-        <div className="flex items-center p-1 rounded-2xl bg-white/80 backdrop-blur-md border border-white shadow-md">
-          {[
-            { id: 'iso', label: '3D พอดีตา', icon: Box },
-            { id: 'cinematic', label: '3D ลึกพิเศษ', icon: Eye },
-            { id: 'flat', label: '2D แบน', icon: Square }
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setCameraMode(id)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition ${
-                cameraMode === id
-                  ? 'bg-[#3B312B] text-white shadow-sm'
-                  : 'text-[#6E5D50] hover:bg-black/5'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* กระดานหลัก 3D */}
+      {/* กระดานหลัก 3D ล็อกมุมมอง */}
       {board.length > 0 ? (
         <GameBoard
           board={board}
@@ -381,8 +371,10 @@ export default function App() {
           bonkingMap={bonkingMap}
           currentPlayer={currentPlayer}
           dice={dice}
+          rollTick={rollTick}
+          isWaitingRoll={isWaitingRoll}
+          lastWasDouble={lastWasDouble}
           isRolling={isRolling}
-          cameraMode={cameraMode}
           parallax={parallax}
           onSelectTile={setSelectedTile}
           onRoll={handleRoll}
@@ -468,6 +460,14 @@ export default function App() {
                   {selectedTile.maxTier ? ` / ${selectedTile.maxTier}` : ''}
                 </div>
               </div>
+              {selectedTile.type === 'corner_jackpot' && (
+                <div className="col-span-2 p-2.5 rounded-xl bg-[#FEF5D6] border border-[#F0D38C]">
+                  <div className="text-[10px] text-[#9A6B16] font-semibold">ยอดเงินกองกลางปัจจุบัน</div>
+                  <div className="text-base font-extrabold text-[#4A3310] mt-0.5">
+                    {Number(world.jackpotPot || 0).toLocaleString()} ฿
+                  </div>
+                </div>
+              )}
               {selectedTollText && (
                 <div className="col-span-2 p-2.5 rounded-xl bg-[#F7F1E8]">
                   <div className="text-[10px] text-[#8C7A6B]">เรตค่าผ่านทาง / ค่าเช่า</div>
